@@ -116,15 +116,17 @@ def _save_numpy_image_via_blender(arr_rgb_or_gray, filepath, is_gray=False):
     return img
 
 
-def generate_sclera_textures(seed=MASTER_SEED + 101):
-    """Generate deterministic multi-depth sclera albedo & vessel bump maps (1024x512, fast & sub-pixel crisp).
+def generate_sclera_textures(seed=MASTER_SEED + 101, force_regen=False):
+    """Generate deterministic high-res multi-depth sclera albedo & vessel bump maps (2048x1024, anterior-dense).
     UV: u = phi/(2*pi), v = 0 at limbus -> 1 at back equator.
     """
     os.makedirs(TEX_DIR, exist_ok=True)
-    albedo_path = os.path.join(TEX_DIR, "sclera_albedo_1k.png")
-    bump_path = os.path.join(TEX_DIR, "sclera_vessel_bump_1k.png")
+    albedo_path = os.path.join(TEX_DIR, "sclera_albedo_2k.png")
+    bump_path = os.path.join(TEX_DIR, "sclera_vessel_bump_2k.png")
+    if (not force_regen) and os.path.exists(albedo_path) and os.path.exists(bump_path):
+        return albedo_path, bump_path
 
-    w, h = 1024, 512
+    w, h = 2048, 1024
     rng = np.random.default_rng(seed)
 
     u_grid = np.linspace(0.0, 1.0, w, endpoint=False)[None, :]
@@ -136,67 +138,76 @@ def generate_sclera_textures(seed=MASTER_SEED + 101):
 
     mottle = (
         0.5
-        + 0.22 * np.sin(7.0 * phi + 9.0 * v_grid + 0.5)
-        + 0.18 * np.cos(13.0 * phi - 15.0 * v_grid + 2.1)
-        + 0.10 * np.sin(23.0 * phi + 27.0 * v_grid + 1.3)
+        + 0.22 * np.sin(7.0 * phi + 12.0 * v_grid + 0.5)
+        + 0.18 * np.cos(13.0 * phi - 19.0 * v_grid + 2.1)
+        + 0.12 * np.sin(29.0 * phi + 34.0 * v_grid + 1.3)
+        + 0.08 * np.cos(47.0 * phi - 53.0 * v_grid + 0.4)
     )
 
     # Off-white quiet warm-ivory-grey base (NEVER pure white; lets the glacial blue iris burn brightest!)
-    base_r = 0.65 + 0.015 * mottle
-    base_g = 0.615 + 0.014 * mottle
-    base_b = 0.585 + 0.012 * mottle
+    base_r = 0.63 + 0.022 * mottle
+    base_g = 0.595 + 0.020 * mottle
+    base_b = 0.562 + 0.018 * mottle
 
-    # Soft cool bluish-slate limbal ring (v in [0, 0.14])
-    limbal_w = np.exp(-((v_grid / 0.095) ** 2))
-    base_r = base_r * (1.0 - 0.30 * limbal_w) + 0.38 * (0.30 * limbal_w)
-    base_g = base_g * (1.0 - 0.25 * limbal_w) + 0.42 * (0.25 * limbal_w)
-    base_b = base_b * (1.0 - 0.20 * limbal_w) + 0.48 * (0.20 * limbal_w)
+    # Soft cool bluish-slate limbal transition (v in [0, 0.12])
+    limbal_w = np.exp(-((v_grid / 0.085) ** 2))
+    base_r = base_r * (1.0 - 0.34 * limbal_w) + 0.34 * (0.34 * limbal_w)
+    base_g = base_g * (1.0 - 0.28 * limbal_w) + 0.39 * (0.28 * limbal_w)
+    base_b = base_b * (1.0 - 0.22 * limbal_w) + 0.46 * (0.22 * limbal_w)
 
     # Warm fleshy-rosy corner flush (strongest horizontally & toward nasal caruncle)
-    corner_w = np.clip((v_grid - 0.09) / 0.52, 0.0, 1.0) * (0.35 + 0.65 * horiz_corner) * (0.85 + 0.30 * nasal_bias)
-    base_r = base_r * (1.0 - 0.42 * corner_w) + 0.66 * (0.42 * corner_w)
-    base_g = base_g * (1.0 - 0.42 * corner_w) + 0.40 * (0.42 * corner_w)
-    base_b = base_b * (1.0 - 0.42 * corner_w) + 0.35 * (0.42 * corner_w)
+    corner_w = np.clip((v_grid - 0.06) / 0.44, 0.0, 1.0) * (0.38 + 0.62 * horiz_corner) * (0.85 + 0.30 * nasal_bias)
+    base_r = base_r * (1.0 - 0.44 * corner_w) + 0.64 * (0.44 * corner_w)
+    base_g = base_g * (1.0 - 0.44 * corner_w) + 0.36 * (0.44 * corner_w)
+    base_b = base_b * (1.0 - 0.44 * corner_w) + 0.32 * (0.44 * corner_w)
 
     # Subtle natural warm yellowish pinguecula hint along horizontal mid-sclera
-    ping_w = np.exp(-(((v_grid - 0.22) / 0.11) ** 2)) * (horiz_corner ** 2) * 0.15
-    base_r += 0.04 * ping_w
-    base_g += 0.01 * ping_w
-    base_b -= 0.06 * ping_w
+    ping_w = np.exp(-(((v_grid - 0.18) / 0.09) ** 2)) * (horiz_corner ** 2) * 0.18
+    base_r += 0.045 * ping_w
+    base_g += 0.012 * ping_w
+    base_b -= 0.065 * ping_w
 
-    # Layer A: Deep blurred episcleral vessels
+    # Layer A: Deep blurred episcleral vessels (concentrated in visible anterior sclera v = 0.04..0.55)
     deep_mask = np.zeros((h, w), dtype=np.float32)
-    for _ in range(36):
-        u0 = ((0.0 if rng.random() < 0.5 else 0.5) + float(rng.normal(0.0, 0.11))) if rng.random() < 0.80 else float(rng.uniform(0, 1))
+    for _ in range(58):
+        u0 = ((0.0 if rng.random() < 0.5 else 0.5) + float(rng.normal(0.0, 0.12))) if rng.random() < 0.82 else float(rng.uniform(0, 1))
         x0 = (u0 % 1.0) * w
-        y0 = float(rng.uniform(0.28, 0.82)) * h
-        ang = -math.pi * 0.5 + float(rng.normal(0.0, 0.52))
-        _walk_branching_vessel(deep_mask, x0, y0, ang, float(rng.uniform(85, 220)), float(rng.uniform(1.8, 3.4)), 0.48, rng, 0, 3)
-    deep_mask = _box_blur_periodic_x(deep_mask, radius=3, passes=3)
+        y0 = float(rng.uniform(0.14, 0.58)) * h
+        ang = -math.pi * 0.5 + float(rng.normal(0.0, 0.62))
+        _walk_branching_vessel(deep_mask, x0, y0, ang, float(rng.uniform(130, 340)), float(rng.uniform(3.2, 6.2)), 0.62, rng, 0, 3)
+    deep_mask = _box_blur_periodic_x(deep_mask, radius=4, passes=3)
 
-    # Layer B: Superficial sharp conjunctival capillaries
+    # Layer B: Superficial sharp conjunctival capillaries (tortuous crimson threads reaching gently to v ~ 0.02!)
     sup_mask = np.zeros((h, w), dtype=np.float32)
-    for _ in range(48):
-        u0 = ((0.0 if rng.random() < 0.46 else 0.5) + float(rng.normal(0.0, 0.10))) if rng.random() < 0.84 else float(rng.uniform(0, 1))
+    for _ in range(95):
+        u0 = ((0.0 if rng.random() < 0.48 else 0.5) + float(rng.normal(0.0, 0.13))) if rng.random() < 0.85 else float(rng.uniform(0, 1))
         x0 = (u0 % 1.0) * w
-        y0 = float(rng.uniform(0.22, 0.76)) * h
-        ang = -math.pi * 0.5 + float(rng.normal(0.0, 0.48))
-        _walk_branching_vessel(sup_mask, x0, y0, ang, float(rng.uniform(60, 180)), float(rng.uniform(0.75, 1.55)), float(rng.uniform(0.42, 0.72)), rng, 0, 3)
+        y0 = float(rng.uniform(0.09, 0.52)) * h
+        ang = -math.pi * 0.5 + float(rng.normal(0.0, 0.58))
+        _walk_branching_vessel(sup_mask, x0, y0, ang, float(rng.uniform(100, 290)), float(rng.uniform(1.3, 2.7)), float(rng.uniform(0.58, 0.92)), rng, 0, 3)
 
-    # Fade all vessels smoothly to zero before limbus (v < 0.06)
-    fade = np.clip((v_grid - 0.045) / 0.095, 0.0, 1.0).astype(np.float32)
-    deep_mask = np.clip(deep_mask * fade, 0.0, 0.65)
-    sup_mask = np.clip(sup_mask * fade, 0.0, 0.80)
+    # Layer C: Ultra-fine perilimbal capillary arcades (micro red-pink wisps right outside the limbus, v = 0.015..0.14)
+    for _ in range(70):
+        u0 = ((0.0 if rng.random() < 0.5 else 0.5) + float(rng.normal(0.0, 0.15))) if rng.random() < 0.78 else float(rng.uniform(0, 1))
+        x0 = (u0 % 1.0) * w
+        y0 = float(rng.uniform(0.04, 0.18)) * h
+        ang = -math.pi * 0.5 + float(rng.normal(0.0, 0.85))
+        _walk_branching_vessel(sup_mask, x0, y0, ang, float(rng.uniform(35, 110)), float(rng.uniform(0.95, 1.8)), float(rng.uniform(0.42, 0.72)), rng, 0, 2)
+
+    # Fade all vessels smoothly to zero right at the corneal border (v < 0.018)
+    fade = np.clip((v_grid - 0.012) / 0.032, 0.0, 1.0).astype(np.float32)
+    deep_mask = np.clip(deep_mask * fade, 0.0, 0.72)
+    sup_mask = np.clip(sup_mask * fade, 0.0, 0.92)
 
     # Composite multi-depth vessels onto sclera base color
-    # Deep vessels: muted dusky rose-violet; Superficial: fine crimson-red capillaries
-    r_out = base_r * (1.0 - deep_mask) + 0.56 * deep_mask
-    g_out = base_g * (1.0 - deep_mask) + 0.25 * deep_mask
-    b_out = base_b * (1.0 - deep_mask) + 0.29 * deep_mask
+    # Deep vessels: muted dusky rose-violet; Superficial: vivid fine crimson capillaries
+    r_out = base_r * (1.0 - deep_mask) + 0.50 * deep_mask
+    g_out = base_g * (1.0 - deep_mask) + 0.19 * deep_mask
+    b_out = base_b * (1.0 - deep_mask) + 0.25 * deep_mask
 
-    r_out = r_out * (1.0 - sup_mask) + 0.62 * sup_mask
-    g_out = g_out * (1.0 - sup_mask) + 0.11 * sup_mask
-    b_out = b_out * (1.0 - sup_mask) + 0.13 * sup_mask
+    r_out = r_out * (1.0 - sup_mask) + 0.58 * sup_mask
+    g_out = g_out * (1.0 - sup_mask) + 0.065 * sup_mask
+    b_out = b_out * (1.0 - sup_mask) + 0.080 * sup_mask
 
     rgb = np.stack([r_out, g_out, b_out], axis=-1)
     bump = _box_blur_periodic_x(sup_mask, radius=1, passes=1)
@@ -310,35 +321,43 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
     nt.links.new(tex_alb.outputs["Color"], bsdf.inputs["Base Color"])
 
     bsdf.subsurface_method = "BURLEY"
-    bsdf.inputs["Subsurface Weight"].default_value = 0.65
-    bsdf.inputs["Subsurface Scale"].default_value = 0.0028
+    # Modulate SSS down along superficial conjunctival capillaries (which sit inside the thin transparent conjunctiva ON TOP of the white sclera!)
+    sss_mod = nt.nodes.new("ShaderNodeMapRange")
+    sss_mod.inputs["From Min"].default_value = 0.0
+    sss_mod.inputs["From Max"].default_value = 0.75
+    sss_mod.inputs["To Min"].default_value = 0.62
+    sss_mod.inputs["To Max"].default_value = 0.14
+    sss_mod.clamp = True
+    nt.links.new(tex_bmp.outputs["Color"], sss_mod.inputs["Value"])
+    nt.links.new(sss_mod.outputs["Result"], bsdf.inputs["Subsurface Weight"])
+    bsdf.inputs["Subsurface Scale"].default_value = 0.00095
     bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.34, 0.22)
-    bsdf.inputs["Roughness"].default_value = 0.26
-    bsdf.inputs["Specular IOR Level"].default_value = 0.22
+    bsdf.inputs["Roughness"].default_value = 0.24
+    bsdf.inputs["Specular IOR Level"].default_value = 0.24
     # Continuous glossy wet tear film matching CorneaDome IOR & smoothness across the C2 limbal fillet!
     bsdf.inputs["Coat Weight"].default_value = 1.0
-    bsdf.inputs["Coat Roughness"].default_value = 0.012
+    bsdf.inputs["Coat Roughness"].default_value = 0.010
     bsdf.inputs["Coat IOR"].default_value = 1.376
 
     bump_v = nt.nodes.new("ShaderNodeBump")
-    bump_v.inputs["Strength"].default_value = 0.26
-    bump_v.inputs["Distance"].default_value = 0.000035
+    bump_v.inputs["Strength"].default_value = 0.38
+    bump_v.inputs["Distance"].default_value = 0.000045
     nt.links.new(tex_bmp.outputs["Color"], bump_v.inputs["Height"])
     nt.links.new(bump_v.outputs["Normal"], bsdf.inputs["Normal"])
 
     # Ultra-fine wet tear-film micro-ripple on Coat Normal (subtle organic meniscus sheen)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     t_noise = nt.nodes.new("ShaderNodeTexNoise")
-    t_noise.inputs["Scale"].default_value = 340.0
-    t_noise.inputs["Detail"].default_value = 3.0
+    t_noise.inputs["Scale"].default_value = 380.0
+    t_noise.inputs["Detail"].default_value = 4.0
     nt.links.new(tc.outputs["Object"], t_noise.inputs["Vector"])
     coat_bump = nt.nodes.new("ShaderNodeBump")
-    coat_bump.inputs["Strength"].default_value = 0.018
-    coat_bump.inputs["Distance"].default_value = 0.000015
+    coat_bump.inputs["Strength"].default_value = 0.022
+    coat_bump.inputs["Distance"].default_value = 0.000018
     nt.links.new(t_noise.outputs["Fac"], coat_bump.inputs["Height"])
     nt.links.new(coat_bump.outputs["Normal"], bsdf.inputs["Coat Normal"])
 
-    # Organic feathered alpha fade across r = 5.42 -> 6.04 mm (ZERO hard limbal outline!)
+    # Organic wide feathered alpha fade across r = 5.26 -> 6.18 mm (silky anatomical limbus, ZERO hard outline!)
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
     comb = nt.nodes.new("ShaderNodeCombineXYZ")
@@ -349,8 +368,8 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
     nt.links.new(comb.outputs["Vector"], vlen.inputs[0])
 
     l_noise = nt.nodes.new("ShaderNodeTexNoise")
-    l_noise.inputs["Scale"].default_value = 280.0
-    l_noise.inputs["Detail"].default_value = 5.0
+    l_noise.inputs["Scale"].default_value = 320.0
+    l_noise.inputs["Detail"].default_value = 6.0
     nt.links.new(tc.outputs["Object"], l_noise.inputs["Vector"])
     ln_sub = nt.nodes.new("ShaderNodeMath")
     ln_sub.operation = "SUBTRACT"
@@ -358,7 +377,7 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
     nt.links.new(l_noise.outputs["Fac"], ln_sub.inputs[0])
     ln_mul = nt.nodes.new("ShaderNodeMath")
     ln_mul.operation = "MULTIPLY"
-    ln_mul.inputs[1].default_value = 0.00026
+    ln_mul.inputs[1].default_value = 0.00032
     nt.links.new(ln_sub.outputs["Value"], ln_mul.inputs[0])
     r_j = nt.nodes.new("ShaderNodeMath")
     r_j.operation = "ADD"
@@ -366,8 +385,8 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
     nt.links.new(ln_mul.outputs["Value"], r_j.inputs[1])
 
     is_front = nt.nodes.new("ShaderNodeMapRange")
-    is_front.inputs["From Min"].default_value = 0.00542
-    is_front.inputs["From Max"].default_value = 0.00604
+    is_front.inputs["From Min"].default_value = 0.00526
+    is_front.inputs["From Max"].default_value = 0.00618
     is_front.interpolation_type = "SMOOTHERSTEP"
     is_front.clamp = True
     nt.links.new(r_j.outputs["Value"], is_front.inputs["Value"])

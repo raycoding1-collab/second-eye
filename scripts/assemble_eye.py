@@ -67,7 +67,7 @@ def build_full_eye_scene(
     clay: bool = False,
     cam_distance: float = CAMERA_DEFAULT_DISTANCE,
     cam_offset=(0.0, -0.0003),
-    fstop: float = 11.0,
+    fstop: float = 13.0,
     exposure: float = 0.0,
     agx_look: str = "AgX - Medium High Contrast",
     color_depth: str = "8",

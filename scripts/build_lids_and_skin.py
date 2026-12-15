@@ -250,7 +250,7 @@ def _build_eyelid_skin_mesh(collection, rng):
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
-    bsdf.subsurface_method = "RANDOM_WALK_SKIN"
+    bsdf.subsurface_method = "BURLEY"
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     attr_w = nt.nodes.new("ShaderNodeAttribute")
@@ -290,15 +290,14 @@ def _build_eyelid_skin_mesh(collection, rng):
 
     mix_wl = nt.nodes.new("ShaderNodeMix")
     mix_wl.data_type = "RGBA"
-    mix_wl.inputs["B"].default_value = (0.26, 0.092, 0.088, 1.0)
+    mix_wl.inputs["B"].default_value = (0.24, 0.082, 0.080, 1.0)
     nt.links.new(attr_w.outputs["Fac"], mix_wl.inputs["Factor"])
     nt.links.new(mix_cr.outputs["Result"], mix_wl.inputs["A"])
     nt.links.new(mix_wl.outputs["Result"], bsdf.inputs["Base Color"])
 
-    bsdf.inputs["Subsurface Weight"].default_value = 0.55
-    bsdf.inputs["Subsurface Scale"].default_value = 0.0022
+    bsdf.inputs["Subsurface Weight"].default_value = 0.56
+    bsdf.inputs["Subsurface Scale"].default_value = 0.0018
     bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.34, 0.18)
-    bsdf.inputs["Subsurface IOR"].default_value = 1.40
 
     # 2. True microscopic human skin geometry (~0.12-0.22 mm rhomboid micro-lines + tiny pores)
     vor_pores = nt.nodes.new("ShaderNodeTexVoronoi")
@@ -318,6 +317,13 @@ def _build_eyelid_skin_mesh(collection, rng):
     n_crepe.inputs["Detail"].default_value = 6.0
     n_crepe.inputs["Roughness"].default_value = 0.62
     nt.links.new(tc.outputs["Object"], n_crepe.inputs["Vector"])
+
+    # Fine moist Meibomian mucosal micro-texture along the wet pink waterline (kills smooth plastic margin!)
+    n_mucosa = nt.nodes.new("ShaderNodeTexNoise")
+    n_mucosa.inputs["Scale"].default_value = 2100.0
+    n_mucosa.inputs["Detail"].default_value = 5.0
+    n_mucosa.inputs["Roughness"].default_value = 0.58
+    nt.links.new(tc.outputs["Object"], n_mucosa.inputs["Vector"])
 
     pore_ramp = nt.nodes.new("ShaderNodeMapRange")
     pore_ramp.inputs["From Min"].default_value = 0.0
@@ -346,20 +352,22 @@ def _build_eyelid_skin_mesh(collection, rng):
     nt.links.new(m_lp.outputs["Value"], m_comb.inputs["A"])
     nt.links.new(n_crepe.outputs["Fac"], m_comb.inputs["B"])
 
-    inv_w = nt.nodes.new("ShaderNodeMath")
-    inv_w.operation = "SUBTRACT"
-    inv_w.inputs[0].default_value = 1.0
-    nt.links.new(attr_w.outputs["Fac"], inv_w.inputs[1])
+    m_height = nt.nodes.new("ShaderNodeMix")
+    m_height.data_type = "FLOAT"
+    nt.links.new(attr_w.outputs["Fac"], m_height.inputs["Factor"])
+    nt.links.new(m_comb.outputs["Result"], m_height.inputs["A"])
+    nt.links.new(n_mucosa.outputs["Fac"], m_height.inputs["B"])
 
-    bump_str = nt.nodes.new("ShaderNodeMath")
-    bump_str.operation = "MULTIPLY"
-    bump_str.inputs[1].default_value = 0.62
-    nt.links.new(inv_w.outputs["Value"], bump_str.inputs[0])
+    bump_str = nt.nodes.new("ShaderNodeMix")
+    bump_str.data_type = "FLOAT"
+    bump_str.inputs["A"].default_value = 0.62
+    bump_str.inputs["B"].default_value = 0.20  # Moist Meibomian micro-undulation on waterline!
+    nt.links.new(attr_w.outputs["Fac"], bump_str.inputs["Factor"])
 
     bump = nt.nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 0.000052
-    nt.links.new(bump_str.outputs["Value"], bump.inputs["Strength"])
-    nt.links.new(m_comb.outputs["Result"], bump.inputs["Height"])
+    nt.links.new(bump_str.outputs["Result"], bump.inputs["Strength"])
+    nt.links.new(m_height.outputs["Result"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
     # 3. Broken-up oily sebum micro-highlights (patchy natural oil on skin ridges, matte inside pores/troughs!)
@@ -384,7 +392,7 @@ def _build_eyelid_skin_mesh(collection, rng):
 
     mix_rough = nt.nodes.new("ShaderNodeMix")
     mix_rough.data_type = "FLOAT"
-    mix_rough.inputs["B"].default_value = 0.04
+    mix_rough.inputs["B"].default_value = 0.05
     nt.links.new(attr_w.outputs["Fac"], mix_rough.inputs["Factor"])
     nt.links.new(rough_skin.outputs["Result"], mix_rough.inputs["A"])
     nt.links.new(mix_rough.outputs["Result"], bsdf.inputs["Roughness"])
@@ -408,7 +416,7 @@ def _build_eyelid_skin_mesh(collection, rng):
     mix_crg = nt.nodes.new("ShaderNodeMix")
     mix_crg.data_type = "FLOAT"
     mix_crg.inputs["A"].default_value = 0.22
-    mix_crg.inputs["B"].default_value = 0.018
+    mix_crg.inputs["B"].default_value = 0.022
     nt.links.new(attr_w.outputs["Fac"], mix_crg.inputs["Factor"])
     nt.links.new(mix_crg.outputs["Result"], bsdf.inputs["Coat Roughness"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Coat Normal"])
@@ -426,34 +434,34 @@ def _build_tear_meniscus(collection, rng):
     bm = bmesh.new()
 
     for is_upper, h_eye, w_lid, u_steps in [
-        (False, 0.00058, 0.00062, 120),  # Prominent lower tear meniscus (iconic gleaming liquid prism!)
-        (True,  0.00032, 0.00036, 96),   # Subtle upper lid contact meniscus
+        (False, 0.00054, 0.00058, 200),  # Prominent high-res lower tear meniscus (iconic gleaming liquid prism!)
+        (True,  0.00028, 0.00032, 128),  # Subtle upper lid contact meniscus
     ]:
-        p_steps = 10
+        p_steps = 16
         rings = []
         for iu in range(u_steps + 1):
             u = 0.02 + 0.96 * (iu / u_steps)
             x, y = upper_lid_xy(u) if is_upper else lower_lid_xy(u)
             taper = math.sin(math.pi * ((u - 0.02) / 0.96)) ** 0.35
             # Natural micro-ripple along the tear ribbon (breaks specular line organically like real tears!)
-            ripple = 1.0 + 0.10 * math.sin(u * 42.0 + 0.7) + 0.06 * math.cos(u * 89.0 + 2.1)
+            ripple = 1.0 + 0.09 * math.sin(u * 42.0 + 0.7) + 0.05 * math.cos(u * 89.0 + 2.1)
             he = h_eye * taper * ripple
             wl = w_lid * taper * ripple
             sign_y = -1.0 if is_upper else 1.0  # Direction UP onto eyeball from lower lid (+Y), DOWN from upper (-Y)
 
             # Anchor A: climbs up onto the eyeball surface by he
             y_a = y + sign_y * he
-            z_a = eyeball_front_z(x, y_a, clearance=0.00014)
+            z_a = eyeball_front_z(x, y_a, clearance=0.00012)
             p_a = Vector((x, y_a, z_a))
 
             # Anchor B: sits forward on the wet lid margin shelf by wl
-            z_post = eyeball_front_z(x, y, clearance=0.00014)
-            p_b = Vector((x, y - sign_y * 0.00008, z_post + wl))
+            z_post = eyeball_front_z(x, y, clearance=0.00012)
+            p_b = Vector((x, y - sign_y * 0.00006, z_post + wl))
 
             # Corner point tucked inside the lid-eyeball crease
             p_corner = Vector((x, y, z_post))
             # Quadratic Bezier control point pulled INWARD toward p_corner -> true capillary CONCAVE meniscus!
-            p_ctrl = p_corner + (0.5 * (p_a + p_b) - p_corner) * 0.28
+            p_ctrl = p_corner + (0.5 * (p_a + p_b) - p_corner) * 0.30
 
             ring = []
             for ip in range(p_steps + 1):
@@ -490,12 +498,40 @@ def _build_tear_meniscus(collection, rng):
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
-    # Pure optical tear fluid (IOR 1.336, ultra-crisp glossy reflection + clear refraction)
-    glass = nt.nodes.new("ShaderNodeBsdfGlass")
-    glass.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
-    glass.inputs["Roughness"].default_value = 0.004
-    glass.inputs["IOR"].default_value = 1.336
-    nt.links.new(glass.outputs["BSDF"], out.inputs["Surface"])
+
+    # Crystal-clear concave saline meniscus optics (NO single-sided Glass TIR grey slab!):
+    # Physical Fresnel (IOR 1.336) blends crisp mirror-wet Glossy reflection with clean Transparent+slight Refraction transmission!
+    fres = nt.nodes.new("ShaderNodeFresnel")
+    fres.inputs["IOR"].default_value = 1.336
+
+    glossy = nt.nodes.new("ShaderNodeBsdfGlossy")
+    glossy.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    glossy.inputs["Roughness"].default_value = 0.003
+
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    transp.inputs["Color"].default_value = (0.99, 0.995, 1.0, 1.0)
+
+    refr = nt.nodes.new("ShaderNodeBsdfRefraction")
+    refr.inputs["Color"].default_value = (0.99, 0.995, 1.0, 1.0)
+    refr.inputs["Roughness"].default_value = 0.003
+    refr.inputs["IOR"].default_value = 1.04  # Gentle thin-liquid bend without dark TIR grazing!
+
+    mix_t = nt.nodes.new("ShaderNodeMixShader")
+    mix_t.inputs["Fac"].default_value = 0.25
+    nt.links.new(transp.outputs["BSDF"], mix_t.inputs[1])
+    nt.links.new(refr.outputs["BSDF"], mix_t.inputs[2])
+
+    # Boost grazing liquid sheen gently so the concave tear line catches bright glistening highlights
+    fres_boost = nt.nodes.new("ShaderNodeMath")
+    fres_boost.operation = "POWER"
+    fres_boost.inputs[1].default_value = 0.72
+    nt.links.new(fres.outputs["Fac"], fres_boost.inputs[0])
+
+    mix_all = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(fres_boost.outputs["Value"], mix_all.inputs["Fac"])
+    nt.links.new(mix_t.outputs["Shader"], mix_all.inputs[1])
+    nt.links.new(glossy.outputs["BSDF"], mix_all.inputs[2])
+    nt.links.new(mix_all.outputs["Shader"], out.inputs["Surface"])
 
     obj.data.materials.append(mat)
     return obj
@@ -554,10 +590,10 @@ def _build_caruncle(collection, rng):
     mat = bpy.data.materials.new("CaruncleMat")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    bsdf.subsurface_method = "RANDOM_WALK_SKIN"
-    bsdf.inputs["Base Color"].default_value = (0.52, 0.15, 0.16, 1.0)
-    bsdf.inputs["Subsurface Weight"].default_value = 0.70
-    bsdf.inputs["Subsurface Scale"].default_value = 0.0018
+    bsdf.subsurface_method = "BURLEY"
+    bsdf.inputs["Base Color"].default_value = (0.50, 0.14, 0.15, 1.0)
+    bsdf.inputs["Subsurface Weight"].default_value = 0.65
+    bsdf.inputs["Subsurface Scale"].default_value = 0.0015
     bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.25, 0.18)
     bsdf.inputs["Roughness"].default_value = 0.16
     bsdf.inputs["Coat Weight"].default_value = 1.0

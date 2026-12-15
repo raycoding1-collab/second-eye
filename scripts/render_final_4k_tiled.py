@@ -206,7 +206,7 @@ def main():
     p.add_argument("--thresh", type=float, default=0.015)
     p.add_argument("--min-samples", type=int, default=24)
     p.add_argument("--exposure", type=float, default=-0.25)
-    p.add_argument("--fstop", type=float, default=11.0)
+    p.add_argument("--fstop", type=float, default=13.0)
     p.add_argument("--grain", type=float, default=0.009)
     p.add_argument("--out-dir", default="/home/antigravity/raycoding1-collab/second-eye/renders/final_4k")
     args = p.parse_args(argv)

@@ -216,7 +216,7 @@ def setup_concept_a_threshold(scene, parent_collection=None):
     _setup_negative_fill_world(scene, tint=(0.0012, 0.0018, 0.0032), strength=0.16)
 
     # Tightly snooted warm raking shaft from right (+X): low grazing angle drives blazing physical MNEE caustic on left iris!
-    _add_key_light(
+    key_obj = _add_key_light(
         col,
         "ThresholdKey",
         loc=(0.158, 0.022, 0.068),
@@ -224,8 +224,10 @@ def setup_concept_a_threshold(scene, parent_collection=None):
         energy=13.5,
         color=(1.0, 0.76, 0.50),  # Rich warm ~3200K late-afternoon shaft against cold glacier blue!
         spot_deg=11.5,
-        soft_size=0.011,
+        soft_size=0.013,
     )
+    # Prevent a bare circular spotlight disk in the cornea mirror: the storm-glass doorway panes below provide the exact motivated catchlight!
+    key_obj.visible_glossy = False
     # Minimal cool sky spill so shadow side stays deep, dark, and quiet
     _add_subtle_cool_sky_bounce(col, loc=(0.03, 0.07, 0.11), energy=0.08, color=(0.45, 0.70, 1.0))
 
@@ -237,24 +239,34 @@ def setup_concept_a_threshold(scene, parent_collection=None):
     # aligned with the motivated right-hand sun shaft (keeping the pitch-black pupil clear & piercing!)
     env_parent = bpy.data.objects.new("ThresholdEnvReflection", None)
     col.objects.link(env_parent)
-    env_parent.location = Vector((0.148, 0.068, 0.060))
+    env_parent.location = Vector((0.148, 0.062, 0.062))
     orient_toward(env_parent, (0.0, 0.0, 0.0))
 
     sky_mat = _make_sky_gradient_mat(
         "StormDoorSkyMat",
-        top_col=(0.45, 0.62, 0.86),
+        top_col=(0.42, 0.60, 0.86),
         mid_col=(0.86, 0.92, 1.00),
         bot_col=(1.00, 0.80, 0.56),
         strength=5.8,
     )
+    sun_slit_mat = _make_sky_gradient_mat(
+        "StormDoorSunSlitMat",
+        top_col=(1.00, 0.92, 0.78),
+        mid_col=(1.00, 0.84, 0.58),
+        bot_col=(0.95, 0.72, 0.44),
+        strength=13.5,
+    )
     dark_mat = _make_dark_silhouette_mat("DoorFrameMat")
 
-    _add_reflection_plane(col, "DoorPaneUpper", env_parent, (0.0, 0.024, 0.0), (0.028, 0.072), sky_mat)
-    _add_reflection_plane(col, "DoorPaneLower", env_parent, (0.0, -0.036, 0.0), (0.028, 0.028), sky_mat)
-    _add_reflection_plane(col, "SideLightStrip", env_parent, (0.022, 0.014, 0.0), (0.007, 0.090), sky_mat)
-    _add_reflection_plane(col, "HorizonBand", env_parent, (0.0, -0.008, -0.002), (0.075, 0.011), dark_mat, rot_z=0.05)
+    _add_reflection_plane(col, "DoorPaneUpper", env_parent, (0.0, 0.028, 0.0), (0.030, 0.070), sky_mat)
+    # Bright golden late-afternoon sun-break reflected cleanly through the lower storm-glass pane
+    _add_reflection_plane(col, "DoorPaneLowerSun", env_parent, (0.004, -0.028, 0.0), (0.024, 0.028), sun_slit_mat)
+    _add_reflection_plane(col, "SideLightStrip", env_parent, (0.024, 0.012, 0.0), (0.007, 0.092), sky_mat)
+    # Dark iron architectural transom bar + subtle diagonal exterior roof/horizon line
+    _add_reflection_plane(col, "HorizonBand", env_parent, (0.0, -0.007, -0.002), (0.080, 0.010), dark_mat, rot_z=0.06)
+    _add_reflection_plane(col, "VerticalMullion", env_parent, (0.016, 0.004, -0.002), (0.0045, 0.096), dark_mat, rot_z=0.0)
 
-    _add_micro_tear_bead(col, x=-0.0024, y=-0.00520, r=0.00026)
+    _add_micro_tear_bead(col, x=-0.0024, y=-0.00520, r=0.00024)
 
     return {"collection": col, "name": "concept_a_threshold"}
 
