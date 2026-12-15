@@ -1,0 +1,329 @@
+"""Modular builder for the anatomical human sclera (24 mm eyeball, SSS, warmer corners, multi-depth branching capillaries).
+
+Generates a deterministic procedural multi-depth capillary texture (superficial sharp capillaries + deep blurred episcleral vessels)
+using pure Python/NumPy/PIL mathematical branching walks (zero external image generators).
+"""
+import math
+import os
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Vector
+from constants import (
+    CORNEA_LIMBUS_RADIUS,
+    EYEBALL_RADIUS,
+    MASTER_SEED,
+    SCLERA_CENTER_Z,
+)
+from render_utils import orient_faces_outward
+
+TEX_DIR = "/home/antigravity/raycoding1-collab/second-eye/assets/generated_maps"
+
+
+def _box_blur_periodic_x(arr, radius=3, passes=3):
+    """Fast separable Gaussian-like blur in pure NumPy (periodic along X/u, clamped along Y/v)."""
+    out = arr.astype(np.float32, copy=True)
+    k = 2 * radius + 1
+    for _ in range(passes):
+        # Periodic horizontal blur
+        acc = np.zeros_like(out)
+        for dx in range(-radius, radius + 1):
+            acc += np.roll(out, dx, axis=1)
+        out = acc / k
+        # Clamped vertical blur
+        pad = np.pad(out, ((radius, radius), (0, 0)), mode="edge")
+        acc_y = np.zeros_like(out)
+        for dy in range(k):
+            acc_y += pad[dy : dy + out.shape[0], :]
+        out = acc_y / k
+    return out
+
+
+def _splat_vessel_segment(canvas, x0, y0, x1, y1, width, intensity):
+    """Sub-pixel anti-aliased tapered capillary segment rasterizer in pure NumPy."""
+    h, w = canvas.shape
+    dist = math.hypot(x1 - x0, y1 - y0)
+    steps = max(2, int(math.ceil(dist * 1.4)))
+    rad = max(0.6, width * 0.5)
+    irad = int(math.ceil(rad + 1.0))
+    for s in range(steps + 1):
+        t = s / steps
+        cx = (x0 + (x1 - x0) * t) % w
+        cy = y0 + (y1 - y0) * t
+        if cy < -irad or cy >= h + irad:
+            continue
+        ix0, iy0 = int(round(cx)), int(round(cy))
+        for dy in range(-irad, irad + 1):
+            yy = iy0 + dy
+            if yy < 0 or yy >= h:
+                continue
+            for dx in range(-irad, irad + 1):
+                xx = (ix0 + dx) % w
+                d = math.hypot((ix0 + dx) - cx, yy - cy)
+                cov = max(0.0, min(1.0, (rad + 0.7 - d) / 1.15))
+                if cov > 0.0:
+                    val = intensity * cov
+                    if val > canvas[yy, xx]:
+                        canvas[yy, xx] = val
+
+
+def _walk_branching_vessel(canvas, x0, y0, angle, length, width, intensity, rng, depth=0, max_depth=3):
+    """Recursive organic tortuous capillary walk with sub-pixel anti-aliased splatting."""
+    steps = max(8, int(length / 5.5))
+    step_len = length / steps
+    x, y = x0, y0
+    ang = angle
+    for s in range(steps):
+        frac = s / max(steps - 1, 1)
+        ang += float(rng.normal(0.0, 0.21)) + 0.07 * math.sin(s * 0.75 + depth)
+        nx = x + math.cos(ang) * step_len
+        ny = y + math.sin(ang) * step_len
+        w_cur = max(0.55, width * (1.0 - 0.65 * frac))
+        i_cur = intensity * (1.0 - 0.35 * frac)
+        _splat_vessel_segment(canvas, x, y, nx, ny, w_cur, i_cur)
+        x, y = nx, ny
+
+        if depth < max_depth and 3 < s < steps - 3 and rng.random() < 0.095:
+            side = float(rng.choice([-1.0, 1.0]))
+            b_ang = ang + side * float(rng.uniform(0.32, 0.78))
+            _walk_branching_vessel(
+                canvas, x, y, b_ang,
+                length * float(rng.uniform(0.38, 0.66)),
+                max(0.65, width * 0.66),
+                intensity * 0.82,
+                rng, depth + 1, max_depth,
+            )
+
+
+def _save_numpy_image_via_blender(arr_rgb_or_gray, filepath, is_gray=False):
+    """Save HxWx3 (or HxW) float32 [0..1] array to PNG cleanly via Blender's native image I/O."""
+    h, w = arr_rgb_or_gray.shape[:2]
+    # Blender image buffers are bottom-up (row 0 = bottom), so flip vertically on write
+    if is_gray:
+        g = np.flipud(np.clip(arr_rgb_or_gray, 0.0, 1.0)).astype(np.float32)
+        rgba = np.stack([g, g, g, np.ones_like(g)], axis=-1)
+    else:
+        rgb = np.flipud(np.clip(arr_rgb_or_gray, 0.0, 1.0)).astype(np.float32)
+        rgba = np.concatenate([rgb, np.ones((h, w, 1), dtype=np.float32)], axis=-1)
+
+    img = bpy.data.images.new(os.path.basename(filepath), width=w, height=h, alpha=False)
+    img.pixels.foreach_set(rgba.ravel())
+    img.filepath_raw = filepath
+    img.file_format = "PNG"
+    img.save()
+    return img
+
+
+def generate_sclera_textures(seed=MASTER_SEED + 101):
+    """Generate deterministic multi-depth sclera albedo & vessel bump maps (1024x512, fast & sub-pixel crisp).
+    UV: u = phi/(2*pi), v = 0 at limbus -> 1 at back equator.
+    """
+    os.makedirs(TEX_DIR, exist_ok=True)
+    albedo_path = os.path.join(TEX_DIR, "sclera_albedo_1k.png")
+    bump_path = os.path.join(TEX_DIR, "sclera_vessel_bump_1k.png")
+
+    w, h = 1024, 512
+    rng = np.random.default_rng(seed)
+
+    u_grid = np.linspace(0.0, 1.0, w, endpoint=False)[None, :]
+    v_grid = np.linspace(0.0, 1.0, h)[:, None]
+    phi = u_grid * 2.0 * math.pi
+
+    horiz_corner = np.cos(phi) ** 2
+    nasal_bias = 0.5 * (1.0 - np.cos(phi))
+
+    mottle = (
+        0.5
+        + 0.22 * np.sin(7.0 * phi + 9.0 * v_grid + 0.5)
+        + 0.18 * np.cos(13.0 * phi - 15.0 * v_grid + 2.1)
+        + 0.10 * np.sin(23.0 * phi + 27.0 * v_grid + 1.3)
+    )
+
+    # Off-white warm-ivory-grey base (NEVER pure white!)
+    base_r = 0.78 + 0.015 * mottle
+    base_g = 0.745 + 0.014 * mottle
+    base_b = 0.71 + 0.012 * mottle
+
+    # Soft cool bluish-slate limbal ring (v in [0, 0.14])
+    limbal_w = np.exp(-((v_grid / 0.085) ** 2))
+    base_r = base_r * (1.0 - 0.22 * limbal_w) + 0.50 * (0.22 * limbal_w)
+    base_g = base_g * (1.0 - 0.18 * limbal_w) + 0.55 * (0.18 * limbal_w)
+    base_b = base_b * (1.0 - 0.14 * limbal_w) + 0.62 * (0.14 * limbal_w)
+
+    # Warm fleshy-rosy corner flush (strongest horizontally & toward nasal caruncle)
+    corner_w = np.clip((v_grid - 0.09) / 0.52, 0.0, 1.0) * (0.35 + 0.65 * horiz_corner) * (0.85 + 0.30 * nasal_bias)
+    base_r = base_r * (1.0 - 0.40 * corner_w) + 0.80 * (0.40 * corner_w)
+    base_g = base_g * (1.0 - 0.40 * corner_w) + 0.52 * (0.40 * corner_w)
+    base_b = base_b * (1.0 - 0.40 * corner_w) + 0.46 * (0.40 * corner_w)
+
+    # Subtle natural warm yellowish pinguecula hint along horizontal mid-sclera
+    ping_w = np.exp(-(((v_grid - 0.22) / 0.11) ** 2)) * (horiz_corner ** 2) * 0.15
+    base_r += 0.04 * ping_w
+    base_g += 0.01 * ping_w
+    base_b -= 0.06 * ping_w
+
+    # Layer A: Deep blurred episcleral vessels
+    deep_mask = np.zeros((h, w), dtype=np.float32)
+    for _ in range(36):
+        u0 = ((0.0 if rng.random() < 0.5 else 0.5) + float(rng.normal(0.0, 0.11))) if rng.random() < 0.80 else float(rng.uniform(0, 1))
+        x0 = (u0 % 1.0) * w
+        y0 = float(rng.uniform(0.28, 0.82)) * h
+        ang = -math.pi * 0.5 + float(rng.normal(0.0, 0.52))
+        _walk_branching_vessel(deep_mask, x0, y0, ang, float(rng.uniform(85, 220)), float(rng.uniform(1.8, 3.4)), 0.48, rng, 0, 3)
+    deep_mask = _box_blur_periodic_x(deep_mask, radius=3, passes=3)
+
+    # Layer B: Superficial sharp conjunctival capillaries
+    sup_mask = np.zeros((h, w), dtype=np.float32)
+    for _ in range(48):
+        u0 = ((0.0 if rng.random() < 0.46 else 0.5) + float(rng.normal(0.0, 0.10))) if rng.random() < 0.84 else float(rng.uniform(0, 1))
+        x0 = (u0 % 1.0) * w
+        y0 = float(rng.uniform(0.22, 0.76)) * h
+        ang = -math.pi * 0.5 + float(rng.normal(0.0, 0.48))
+        _walk_branching_vessel(sup_mask, x0, y0, ang, float(rng.uniform(60, 180)), float(rng.uniform(0.75, 1.55)), float(rng.uniform(0.42, 0.72)), rng, 0, 3)
+
+    # Fade all vessels smoothly to zero before limbus (v < 0.06)
+    fade = np.clip((v_grid - 0.045) / 0.095, 0.0, 1.0).astype(np.float32)
+    deep_mask = np.clip(deep_mask * fade, 0.0, 0.65)
+    sup_mask = np.clip(sup_mask * fade, 0.0, 0.80)
+
+    # Composite multi-depth vessels onto sclera base color
+    # Deep vessels: muted dusky rose-violet; Superficial: fine crimson-red capillaries
+    r_out = base_r * (1.0 - deep_mask) + 0.56 * deep_mask
+    g_out = base_g * (1.0 - deep_mask) + 0.25 * deep_mask
+    b_out = base_b * (1.0 - deep_mask) + 0.29 * deep_mask
+
+    r_out = r_out * (1.0 - sup_mask) + 0.62 * sup_mask
+    g_out = g_out * (1.0 - sup_mask) + 0.11 * sup_mask
+    b_out = b_out * (1.0 - sup_mask) + 0.13 * sup_mask
+
+    rgb = np.stack([r_out, g_out, b_out], axis=-1)
+    bump = _box_blur_periodic_x(sup_mask, radius=1, passes=1)
+
+    _save_numpy_image_via_blender(rgb, albedo_path, is_gray=False)
+    _save_numpy_image_via_blender(bump, bump_path, is_gray=True)
+    return albedo_path, bump_path
+
+
+def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
+    """Build anatomically closed 24 mm sclera eyeball shell with procedural multi-depth vessels and wet SSS."""
+    albedo_path, bump_path = generate_sclera_textures(seed=seed)
+
+    col = bpy.data.collections.new("ScleraAssembly")
+    if parent_collection is None:
+        scene.collection.children.link(col)
+    else:
+        parent_collection.children.link(col)
+
+    u_seg = 192
+    v_seg = 72
+    r_eye = EYEBALL_RADIUS
+    r_limbus = CORNEA_LIMBUS_RADIUS
+    z_c = SCLERA_CENTER_Z
+
+    theta_min = math.asin(r_limbus / r_eye)
+    theta_max = math.pi * 0.96
+
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+
+    rings = []
+    # Tuck the front edge slightly under the limbus bevel (0.12 mm inward) so there is zero gap at the limbus seam
+    for iv in range(v_seg + 1):
+        f = iv / v_seg
+        t = theta_min + f * (theta_max - theta_min)
+        r = r_eye * math.sin(t)
+        z = z_c + r_eye * math.cos(t)
+        ring = []
+        for iu in range(u_seg):
+            phi = 2.0 * math.pi * iu / u_seg
+            ring.append(bm.verts.new((r * math.cos(phi), r * math.sin(phi), z)))
+        rings.append(ring)
+
+    # Close back pole so eyeball is mostly enclosed (cleaner SSS)
+    back_pole = bm.verts.new((0.0, 0.0, z_c - r_eye))
+    for ir in range(v_seg):
+        r0, r1 = rings[ir], rings[ir + 1]
+        v0 = ir / v_seg
+        v1 = (ir + 1) / v_seg
+        for iu in range(u_seg):
+            jn = (iu + 1) % u_seg
+            u0 = iu / u_seg
+            u1 = (iu + 1) / u_seg
+            face = bm.faces.new((r0[iu], r1[iu], r1[jn], r0[jn]))
+            # Assign clean polar UV (v=0 at limbus, v=1 at back)
+            uvs = [(u0, 1.0 - v0), (u0, 1.0 - v1), (u1, 1.0 - v1), (u1, 1.0 - v0)]
+            for loop, uv in zip(face.loops, uvs):
+                loop[uv_layer].uv = uv
+
+    last_ring = rings[-1]
+    for iu in range(u_seg):
+        jn = (iu + 1) % u_seg
+        bm.faces.new((last_ring[iu], back_pole, last_ring[jn]))
+
+    orient_faces_outward(bm, Vector((0.0, 0.0, z_c)))
+    mesh = bpy.data.meshes.new("ScleraMesh")
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new("Sclera", mesh)
+    col.objects.link(obj)
+    for p in obj.data.polygons:
+        p.use_smooth = True
+
+    # Material: Wet conjunctival coat over multi-depth capillary albedo & deep warm SSS
+    mat = bpy.data.materials.new("ScleraMat")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+
+    albedo_img = bpy.data.images.load(albedo_path, check_existing=True)
+    albedo_img.colorspace_settings.name = "sRGB"
+    tex_alb = nt.nodes.new("ShaderNodeTexImage")
+    tex_alb.image = albedo_img
+
+    bump_img = bpy.data.images.load(bump_path, check_existing=True)
+    bump_img.colorspace_settings.name = "Non-Color"
+    tex_bmp = nt.nodes.new("ShaderNodeTexImage")
+    tex_bmp.image = bump_img
+
+    nt.links.new(tex_alb.outputs["Color"], bsdf.inputs["Base Color"])
+
+    bsdf.subsurface_method = "BURLEY"
+    bsdf.inputs["Subsurface Weight"].default_value = 0.62
+    bsdf.inputs["Subsurface Scale"].default_value = 0.0028
+    bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.34, 0.22)
+    bsdf.inputs["Roughness"].default_value = 0.14
+    bsdf.inputs["Specular IOR Level"].default_value = 0.45
+
+    # Wet tear-film glossy coat over sclera (with ultra-subtle micro-ripple so highlights look alive & liquid)
+    bsdf.inputs["Coat Weight"].default_value = 0.95
+    bsdf.inputs["Coat Roughness"].default_value = 0.018
+    bsdf.inputs["Coat IOR"].default_value = 1.34
+
+    # Superficial vessel micro-relief
+    bump_v = nt.nodes.new("ShaderNodeBump")
+    bump_v.inputs["Strength"].default_value = 0.18
+    bump_v.inputs["Distance"].default_value = 0.000035
+    nt.links.new(tex_bmp.outputs["Color"], bump_v.inputs["Height"])
+    nt.links.new(bump_v.outputs["Normal"], bsdf.inputs["Normal"])
+
+    # Delicate tear-film micro-ripple on Coat Normal
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    rip = nt.nodes.new("ShaderNodeTexNoise")
+    rip.inputs["Scale"].default_value = 420.0
+    rip.inputs["Detail"].default_value = 4.0
+    rip.inputs["Roughness"].default_value = 0.45
+    nt.links.new(tc.outputs["Object"], rip.inputs["Vector"])
+    coat_bmp = nt.nodes.new("ShaderNodeBump")
+    coat_bmp.inputs["Strength"].default_value = 0.035
+    coat_bmp.inputs["Distance"].default_value = 0.00001
+    nt.links.new(rip.outputs["Fac"], coat_bmp.inputs["Height"])
+    nt.links.new(coat_bmp.outputs["Normal"], bsdf.inputs["Coat Normal"])
+
+    obj.data.materials.append(mat)
+    return {
+        "collection": col,
+        "sclera": obj,
+        "albedo_path": albedo_path,
+        "bump_path": bump_path,
+    }
