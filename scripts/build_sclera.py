@@ -215,11 +215,17 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
         parent_collection.children.link(col)
 
     u_seg = 192
-    v_seg = 72
+    v_seg = 76
     r_eye = EYEBALL_RADIUS
     r_limbus = CORNEA_LIMBUS_RADIUS
     z_c = SCLERA_CENTER_Z
 
+    # Extend sclera inner bevel 0.65 mm inward OVER the dark peripheral iris rim (r = 5.20..5.85 mm)
+    # hugging just 0.03 mm beneath the cornea glass dome, then feathering seamlessly to 0% alpha!
+    # This models the exact real human corneoscleral limbus bevel with ZERO hard outline or seam!
+    from constants import CORNEA_CENTER_Z, CORNEA_RADIUS
+    r_feath_in = 0.00520
+    n_bevel = 10
     theta_min = math.asin(r_limbus / r_eye)
     theta_max = math.pi * 0.96
 
@@ -227,7 +233,18 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
     rings = []
-    # Tuck the front edge slightly under the limbus bevel (0.12 mm inward) so there is zero gap at the limbus seam
+    # First 10 rings: feathered translucent scleral collagen bevel overlapping r = 5.20 -> 5.85 mm
+    for ib in range(n_bevel):
+        fb = ib / n_bevel  # 0 at r=5.20 mm -> <1 approaching 5.85 mm
+        r = r_feath_in + fb * (r_limbus - r_feath_in)
+        z = CORNEA_CENTER_Z + math.sqrt(max(CORNEA_RADIUS**2 - r**2, 1e-9)) - 0.00004
+        ring = []
+        for iu in range(u_seg):
+            phi = 2.0 * math.pi * iu / u_seg
+            ring.append(bm.verts.new((r * math.cos(phi), r * math.sin(phi), z)))
+        rings.append(ring)
+
+    # Main sclera sphere rings from limbus (r = 5.85 mm) around to back pole
     for iv in range(v_seg + 1):
         f = iv / v_seg
         t = theta_min + f * (theta_max - theta_min)
@@ -239,18 +256,18 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
             ring.append(bm.verts.new((r * math.cos(phi), r * math.sin(phi), z)))
         rings.append(ring)
 
-    # Close back pole so eyeball is mostly enclosed (cleaner SSS)
     back_pole = bm.verts.new((0.0, 0.0, z_c - r_eye))
-    for ir in range(v_seg):
+    total_rings = len(rings) - 1
+    for ir in range(total_rings):
         r0, r1 = rings[ir], rings[ir + 1]
-        v0 = ir / v_seg
-        v1 = (ir + 1) / v_seg
+        # Map UV v=0 at limbus (ir=n_bevel) and clamp v=0 on bevel overhang
+        v0 = max(0.0, (ir - n_bevel) / v_seg)
+        v1 = max(0.0, (ir + 1 - n_bevel) / v_seg)
         for iu in range(u_seg):
             jn = (iu + 1) % u_seg
             u0 = iu / u_seg
             u1 = (iu + 1) / u_seg
             face = bm.faces.new((r0[iu], r1[iu], r1[jn], r0[jn]))
-            # Assign clean polar UV (v=0 at limbus, v=1 at back)
             uvs = [(u0, 1.0 - v0), (u0, 1.0 - v1), (u1, 1.0 - v1), (u1, 1.0 - v0)]
             for loop, uv in zip(face.loops, uvs):
                 loop[uv_layer].uv = uv
@@ -270,11 +287,13 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
     for p in obj.data.polygons:
         p.use_smooth = True
 
-    # Material: Wet conjunctival coat over multi-depth capillary albedo & deep warm SSS
+    # Material: Wet conjunctival coat over multi-depth capillary albedo & warm SSS,
+    # seamlessly feathered via Transparent BSDF over the 0.65 mm corneoscleral limbus bevel!
     mat = bpy.data.materials.new("ScleraMat")
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
+    out = nt.nodes["Material Output"]
 
     albedo_img = bpy.data.images.load(albedo_path, check_existing=True)
     albedo_img.colorspace_settings.name = "sRGB"
@@ -295,19 +314,16 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
     bsdf.inputs["Roughness"].default_value = 0.14
     bsdf.inputs["Specular IOR Level"].default_value = 0.45
 
-    # Wet tear-film glossy coat over sclera (with ultra-subtle micro-ripple so highlights look alive & liquid)
     bsdf.inputs["Coat Weight"].default_value = 0.95
     bsdf.inputs["Coat Roughness"].default_value = 0.018
     bsdf.inputs["Coat IOR"].default_value = 1.34
 
-    # Superficial vessel micro-relief
     bump_v = nt.nodes.new("ShaderNodeBump")
-    bump_v.inputs["Strength"].default_value = 0.18
+    bump_v.inputs["Strength"].default_value = 0.22
     bump_v.inputs["Distance"].default_value = 0.000035
     nt.links.new(tex_bmp.outputs["Color"], bump_v.inputs["Height"])
     nt.links.new(bump_v.outputs["Normal"], bsdf.inputs["Normal"])
 
-    # Delicate tear-film micro-ripple on Coat Normal
     tc = nt.nodes.new("ShaderNodeTexCoord")
     rip = nt.nodes.new("ShaderNodeTexNoise")
     rip.inputs["Scale"].default_value = 420.0
@@ -319,6 +335,59 @@ def build_sclera(scene, parent_collection=None, seed=MASTER_SEED + 101):
     coat_bmp.inputs["Distance"].default_value = 0.00001
     nt.links.new(rip.outputs["Fac"], coat_bmp.inputs["Height"])
     nt.links.new(coat_bmp.outputs["Normal"], bsdf.inputs["Coat Normal"])
+
+    # Organic feathered alpha fade across r = 5.25 -> 6.02 mm (ZERO hard limbal outline!)
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
+    comb = nt.nodes.new("ShaderNodeCombineXYZ")
+    nt.links.new(sep.outputs["X"], comb.inputs["X"])
+    nt.links.new(sep.outputs["Y"], comb.inputs["Y"])
+    vlen = nt.nodes.new("ShaderNodeVectorMath")
+    vlen.operation = "LENGTH"
+    nt.links.new(comb.outputs["Vector"], vlen.inputs[0])
+
+    # Subtle organic limbal irregularity (~0.18 mm biological feathering)
+    l_noise = nt.nodes.new("ShaderNodeTexNoise")
+    l_noise.inputs["Scale"].default_value = 260.0
+    l_noise.inputs["Detail"].default_value = 5.0
+    nt.links.new(tc.outputs["Object"], l_noise.inputs["Vector"])
+    ln_sub = nt.nodes.new("ShaderNodeMath")
+    ln_sub.operation = "SUBTRACT"
+    ln_sub.inputs[1].default_value = 0.5
+    nt.links.new(l_noise.outputs["Fac"], ln_sub.inputs[0])
+    ln_mul = nt.nodes.new("ShaderNodeMath")
+    ln_mul.operation = "MULTIPLY"
+    ln_mul.inputs[1].default_value = 0.00028
+    nt.links.new(ln_sub.outputs["Value"], ln_mul.inputs[0])
+    r_j = nt.nodes.new("ShaderNodeMath")
+    r_j.operation = "ADD"
+    nt.links.new(vlen.outputs["Value"], r_j.inputs[0])
+    nt.links.new(ln_mul.outputs["Value"], r_j.inputs[1])
+
+    # Ensure back hemisphere (z < -0.002) is always 100% opaque sclera
+    is_front = nt.nodes.new("ShaderNodeMapRange")
+    is_front.inputs["From Min"].default_value = 0.00525
+    is_front.inputs["From Max"].default_value = 0.00605
+    is_front.interpolation_type = "SMOOTHERSTEP"
+    is_front.clamp = True
+    nt.links.new(r_j.outputs["Value"], is_front.inputs["Value"])
+
+    # Also force opaque if z < -0.002 (back of eyeball)
+    z_back = nt.nodes.new("ShaderNodeMath")
+    z_back.operation = "LESS_THAN"
+    z_back.inputs[1].default_value = -0.002
+    nt.links.new(sep.outputs["Z"], z_back.inputs[0])
+    opa = nt.nodes.new("ShaderNodeMath")
+    opa.operation = "MAXIMUM"
+    nt.links.new(is_front.outputs["Result"], opa.inputs[0])
+    nt.links.new(z_back.outputs["Value"], opa.inputs[1])
+
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix_sh = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(opa.outputs["Value"], mix_sh.inputs["Fac"])
+    nt.links.new(transp.outputs["BSDF"], mix_sh.inputs[1])
+    nt.links.new(bsdf.outputs["BSDF"], mix_sh.inputs[2])
+    nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
 
     obj.data.materials.append(mat)
     return {

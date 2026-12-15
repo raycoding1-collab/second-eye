@@ -234,10 +234,10 @@ def setup_concept_a_threshold(scene, parent_collection=None):
     _add_negative_fill_flag(col, "BottomCheekFlag", (0.045, -0.022, 0.036), (0.06, 0.03), (-0.2, 0.4, 0.0))
 
     # Believable 3D Corneal Reflection: Tall narrow storm-glass doorway placed cleanly on upper-right corneal shoulder
-    # (OFF the black pupil so the viewer feels seen straight through!)
+    # (100% OFF the pitch-black pupil so the viewer feels seen straight through!)
     env_parent = bpy.data.objects.new("ThresholdEnvReflection", None)
     col.objects.link(env_parent)
-    env_parent.location = Vector((0.092, 0.058, 0.082))
+    env_parent.location = Vector((0.112, 0.068, 0.072))
     orient_toward(env_parent, (0.0, 0.0, 0.0))
 
     sky_mat = _make_sky_gradient_mat(
@@ -245,13 +245,13 @@ def setup_concept_a_threshold(scene, parent_collection=None):
         top_col=(0.45, 0.62, 0.86),
         mid_col=(0.86, 0.92, 1.00),
         bot_col=(1.00, 0.80, 0.56),
-        strength=5.8,
+        strength=5.6,
     )
     dark_mat = _make_dark_silhouette_mat("DoorFrameMat")
 
-    _add_reflection_plane(col, "DoorPaneUpper", env_parent, (0.0, 0.028, 0.0), (0.034, 0.078), sky_mat)
-    _add_reflection_plane(col, "DoorPaneLower", env_parent, (0.0, -0.038, 0.0), (0.034, 0.032), sky_mat)
-    _add_reflection_plane(col, "SideLightStrip", env_parent, (0.026, 0.014, 0.0), (0.008, 0.098), sky_mat)
+    _add_reflection_plane(col, "DoorPaneUpper", env_parent, (0.0, 0.026, 0.0), (0.032, 0.074), sky_mat)
+    _add_reflection_plane(col, "DoorPaneLower", env_parent, (0.0, -0.036, 0.0), (0.032, 0.030), sky_mat)
+    _add_reflection_plane(col, "SideLightStrip", env_parent, (0.025, 0.014, 0.0), (0.008, 0.094), sky_mat)
     _add_reflection_plane(col, "HorizonBand", env_parent, (0.0, -0.008, -0.002), (0.075, 0.012), dark_mat, rot_z=0.05)
 
     _add_micro_tear_bead(col, x=-0.0024, y=-0.00520, r=0.00026)

@@ -389,12 +389,12 @@ def _build_eyelid_skin_mesh(collection, rng):
     nt.links.new(rough_skin.outputs["Result"], mix_rough.inputs["A"])
     nt.links.new(mix_rough.outputs["Result"], bsdf.inputs["Roughness"])
 
-    bsdf.inputs["Specular IOR Level"].default_value = 0.45
+    bsdf.inputs["Specular IOR Level"].default_value = 0.42
     sebum_coat = nt.nodes.new("ShaderNodeMapRange")
-    sebum_coat.inputs["From Min"].default_value = 0.25
-    sebum_coat.inputs["From Max"].default_value = 0.75
-    sebum_coat.inputs["To Min"].default_value = 0.05
-    sebum_coat.inputs["To Max"].default_value = 0.42
+    sebum_coat.inputs["From Min"].default_value = 0.30
+    sebum_coat.inputs["From Max"].default_value = 0.78
+    sebum_coat.inputs["To Min"].default_value = 0.04
+    sebum_coat.inputs["To Max"].default_value = 0.28
     sebum_coat.clamp = True
     nt.links.new(oil_mult.outputs["Value"], sebum_coat.inputs["Value"])
 
@@ -407,7 +407,7 @@ def _build_eyelid_skin_mesh(collection, rng):
 
     mix_crg = nt.nodes.new("ShaderNodeMix")
     mix_crg.data_type = "FLOAT"
-    mix_crg.inputs["A"].default_value = 0.14
+    mix_crg.inputs["A"].default_value = 0.22
     mix_crg.inputs["B"].default_value = 0.018
     nt.links.new(attr_w.outputs["Fac"], mix_crg.inputs["Factor"])
     nt.links.new(mix_crg.outputs["Result"], bsdf.inputs["Coat Roughness"])

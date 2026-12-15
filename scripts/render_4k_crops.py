@@ -14,9 +14,9 @@ from assemble_eye import build_full_eye_scene
 # Each box is 512x512 native pixels on a 3840x2160 4K canvas (dx = 512/3840 = 0.1333, dy = 512/2160 = 0.2370)
 CROPS_4K = {
     "iris_collarette": (0.335, 0.370, 0.4683, 0.6070),  # Left blazing glacial caustic iris fibres + collarette + pupil edge
-    "limbus_sclera":   (0.575, 0.380, 0.7083, 0.6170),  # Soft feathered limbus + multi-depth sclera capillaries + corneal edge
-    "tear_meniscus":   (0.420, 0.125, 0.5533, 0.3620),  # Lower tear meniscus + wet waterline + micro tear bead + lower lash roots
-    "skin_lashes":     (0.560, 0.640, 0.6933, 0.8770),  # Upper lid margin + staggered lash roots + macro skin creases & pores
+    "limbus_sclera":   (0.625, 0.360, 0.7583, 0.5970),  # Centered on feathered limbus + temporal sclera capillaries
+    "tear_meniscus":   (0.425, 0.130, 0.5583, 0.3670),  # Lower tear meniscus + wet waterline + micro tear bead + lower lash roots
+    "skin_lashes":     (0.580, 0.620, 0.7133, 0.8570),  # Upper lid margin + staggered lash roots + macro skin creases & pores
 }
 
 
