@@ -185,10 +185,10 @@ def _create_pupil_chamber_and_backplate(collection):
             jn = (iu + 1) % u_seg
             bm.faces.new((r0[iu], r0[jn], r1[jn], r1[iu]))
 
-    # Light-tight dark choroid baffle wall rising from outer iris edge up to z=-0.00005 behind the sclera opening
-    # (prevents warm reddish eyelid/sclera underside light from leaking into the outer dark iris rim!)
+    # Light-tight dark choroid baffle wall rising from outer iris edge up to z=-0.00072 strictly INSIDE the sclera
+    # (Sclera is at z=-0.556 mm at r=6.75 mm, so z=-0.72 mm stays 164 um cleanly behind the sclera with zero poke-through!)
     outer_r = rings[-1]
-    baffle_top = [bm.verts.new((v.co.x * 1.02, v.co.y * 1.02, -0.00005)) for v in outer_r]
+    baffle_top = [bm.verts.new((v.co.x * 0.99, v.co.y * 0.99, -0.00072)) for v in outer_r]
     for iu in range(u_seg):
         jn = (iu + 1) % u_seg
         bm.faces.new((outer_r[iu], outer_r[jn], baffle_top[jn], baffle_top[iu]))
