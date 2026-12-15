@@ -129,92 +129,68 @@ def _build_eyelid_skin_mesh(collection, rng):
             thick = lid_margin_thickness(u, is_upper)
             mid_env = math.sin(math.pi * u)  # 0 at corners, 1 at center
 
-            # Outward radial direction from eye center (0, -0.0004) in XY plane
+            # Smooth continuous outward radial direction (C1-smooth across nasal & temporal canthi -> zero horizontal seam!)
             sign_y = 1.0 if is_upper else -1.0
-            # Blend outward vector smoothly around canthi so mesh never folds at corners!
-            if iu == 0:
-                dir_x, dir_y = 1.0, 0.0
-            elif iu == half:
-                dir_x, dir_y = -1.0, 0.0
-            else:
-                vx = x0 * 0.65
-                vy = (y0 - (-0.0004)) * 1.35 + sign_y * 0.0018 * mid_env
-                vlen = math.hypot(vx, vy) + 1e-9
-                dir_x, dir_y = vx / vlen, vy / vlen
+            vx = x0 * 0.75
+            vy = (y0 - (-0.0003)) * 1.35 + sign_y * 0.0014 * (mid_env ** 1.4)
+            vlen = math.hypot(vx, vy) + 1e-9
+            dir_x, dir_y = vx / vlen, vy / vlen
 
-            # Cross-section stations ip = 0 .. n_prof-1:
-            #   0..4   : tucked inner conjunctiva behind lid edge (hugs eyeball closely)
-            #   5..11  : flat-beveled 1.8 mm wet eyelid margin shelf ("waterline" / gray line!)
-            #   12..15 : rounded anterior lash-line bevel (where lashes erupt)
-            #   16..41 : eyelid skin sweeping outward over tarsal fold / creases to outer macro frame (~26 mm radius)
             w_mask = 0.0
             c_mask = 0.0
 
             if ip <= 4:
-                # Inner tarsal conjunctiva tucked behind fissure margin
-                f = (4 - ip) / 4.0  # 1 deep inside -> 0 at posterior lip
+                f = (4 - ip) / 4.0
                 x = x0 + dir_x * (0.0022 * f)
                 y = y0 + dir_y * (0.0022 * f)
                 z = eyeball_front_z(x, y, clearance=0.00012)
                 w_mask = 1.0
             elif ip <= 11:
-                # Real 1.8 mm lid margin thickness (wet waterline shelf projecting +Z from eyeball!)
-                f = (ip - 4) / 7.0  # 0 posterior lip -> 1 anterior edge
-                # Slight organic convexity across the beveled gray-line margin
-                bevel_y = sign_y * (0.00036 * f + 0.00008 * math.sin(f * math.pi)) * (0.3 + 0.7 * mid_env)
+                f = (ip - 4) / 7.0
+                bevel_y = sign_y * (0.00034 * f + 0.00007 * math.sin(f * math.pi)) * (mid_env ** 1.2)
                 x = x0 + dir_x * (0.00018 * f)
                 y = y0 + bevel_y
                 z = z_post + thick * f
                 w_mask = 1.0 - 0.15 * (f ** 3)
             elif ip <= 15:
-                # Rounded anterior lash-line roll transitioning onto outer skin
                 f = (ip - 11) / 4.0
                 ang = f * (math.pi * 0.5)
                 roll_out = 0.00095 * (1.0 - math.cos(ang))
                 roll_z = 0.00038 * math.sin(ang)
                 x = x0 + dir_x * (0.00018 + roll_out)
-                y = y0 + sign_y * (0.00036 * (0.3 + 0.7 * mid_env)) + dir_y * roll_out
+                y = y0 + sign_y * (0.00034 * (mid_env ** 1.2)) + dir_y * roll_out
                 z = z_post + thick + roll_z
                 w_mask = max(0.0, 0.85 * (1.0 - f) ** 1.6)
             else:
-                # Outer eyelid & periorbital skin sweeping across tarsal plate, lid creases, brow & cheek!
-                s = (ip - 15) / float(n_prof - 1 - 15)  # 0..1 outward distance
-                # Non-linear radial expansion: dense vertices on eyelid/creases, wider toward frame edges
+                s = (ip - 15) / float(n_prof - 1 - 15)
                 dist = 0.00113 + 0.0245 * (s ** 1.48)
                 x = x0 + dir_x * dist
-                y = y0 + sign_y * (0.00036 * (0.3 + 0.7 * mid_env)) + dir_y * dist
+                y = y0 + sign_y * (0.00034 * (mid_env ** 1.2)) + dir_y * dist
 
-                # Base 3D orbital topography: follows eyeball dome near lid, recedes softly into orbital socket,
-                # rises subtly over upper brow bone and lower malar cheek!
-                r_orb = math.hypot(x, y)
                 z_base = z_post + thick + 0.00038
-                # Natural lid convexity over eyeball then gentle drop into orbital sulcus / cheek contour
                 z_profile = (
-                    0.0012 * math.sin(min(1.0, s * 2.8) * math.pi) * (0.35 + 0.65 * mid_env)
+                    0.0011 * math.sin(min(1.0, s * 2.8) * math.pi) * (0.25 + 0.75 * (mid_env ** 1.2))
                     - 0.0068 * (s ** 1.35)
                 )
 
-                # Upper supratarsal eyelid crease (deep natural fold ~4.5 mm above upper lash line!)
+                # Smoothly attenuate upper/lower lid folds toward canthi (mid_env**1.4) so corners never crease!
+                fold_w = mid_env ** 1.4
                 if is_upper:
                     crease_s = 0.24
-                    fold = -0.00135 * math.exp(-((s - crease_s) / 0.055) ** 2) * (mid_env ** 0.7)
-                    # Overhanging relaxed upper-lid hood softly bulging just above the crease
-                    hood = 0.00115 * math.exp(-((s - 0.36) / 0.11) ** 2) * (mid_env ** 0.6)
-                    # Fine parallel pretarsal micro-creases
-                    fine_cr = -0.00014 * math.sin(s * 38.0) * math.exp(-((s - 0.14) / 0.10) ** 2) * mid_env
+                    fold = -0.00130 * math.exp(-((s - crease_s) / 0.055) ** 2) * fold_w
+                    hood = 0.00110 * math.exp(-((s - 0.36) / 0.11) ** 2) * fold_w
+                    fine_cr = -0.00013 * math.sin(s * 38.0) * math.exp(-((s - 0.14) / 0.10) ** 2) * fold_w
                     z_profile += fold + hood + fine_cr
-                    c_mask = max(0.0, min(1.0, math.exp(-((s - crease_s) / 0.055) ** 2) * mid_env))
+                    c_mask = max(0.0, min(1.0, math.exp(-((s - crease_s) / 0.055) ** 2) * fold_w))
                 else:
-                    # Lower lid orbicularis roll ("aegyo-sal" / pretarsal fullness) + infraorbital crease
-                    roll_lo = 0.00085 * math.exp(-((s - 0.13) / 0.075) ** 2) * (mid_env ** 0.75)
-                    crease_lo = -0.00062 * math.exp(-((s - 0.26) / 0.060) ** 2) * (mid_env ** 0.65)
-                    # 2-3 fine delicate lower-lid skin creases!
+                    roll_lo = 0.00080 * math.exp(-((s - 0.13) / 0.075) ** 2) * fold_w
+                    crease_lo = -0.00058 * math.exp(-((s - 0.26) / 0.060) ** 2) * fold_w
                     fine_lo = (
-                        -0.00013 * math.sin(s * 46.0 + 0.4 * math.sin(x * 180.0))
-                        * math.exp(-((s - 0.18) / 0.12) ** 2) * (0.4 + 0.6 * mid_env)
+                        -0.00012 * math.sin(s * 46.0 + 0.4 * math.sin(x * 180.0))
+                        * math.exp(-((s - 0.18) / 0.12) ** 2) * fold_w
                     )
                     z_profile += roll_lo + crease_lo + fine_lo
-                    c_mask = max(0.0, min(1.0, 0.6 * math.exp(-((s - 0.26) / 0.06) ** 2) * mid_env))
+                    c_mask = max(0.0, min(1.0, 0.6 * math.exp(-((s - 0.26) / 0.06) ** 2) * fold_w))
 
                 # Subtle organic skin macro-undulation (never mathematically smooth!)
                 macro_n = 0.00012 * (
@@ -526,18 +502,16 @@ def _build_tear_meniscus(collection, rng):
 
 
 def _build_caruncle(collection, rng):
-    """Wet lobulated medial caruncle & plica semilunaris tucked into the nasal corner (-X)."""
+    """Wet lobulated medial caruncle & plica semilunaris tucked cleanly into the nasal corner (-X)."""
     bm = bmesh.new()
-    # Main lobulated caruncle pillow at nasal canthus (~ x=-12.8 mm, y=-1.1 mm)
-    cx, cy = X_NASAL + 0.0012, Y_NASAL + 0.0001
-    cz = eyeball_front_z(cx, cy, clearance=0.0002)
-    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=0.00155)
+    cx, cy = X_NASAL + 0.0009, Y_NASAL + 0.00005
+    cz = eyeball_front_z(cx, cy, clearance=-0.00035)
+    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=0.00125)
     for v in bm.verts:
-        # Organic bumpy fleshy lobules (real caruncle morphology!)
-        bump = 1.0 + 0.14 * math.sin(v.co.x * 2800.0 + 0.5) * math.cos(v.co.y * 2600.0)
-        v.co.x = cx + v.co.x * 1.15 * bump
-        v.co.y = cy + v.co.y * 0.85 * bump
-        v.co.z = cz + v.co.z * 0.65 * bump
+        bump = 1.0 + 0.15 * math.sin(v.co.x * 3200.0 + 0.5) * math.cos(v.co.y * 2800.0)
+        v.co.x = cx + v.co.x * 1.10 * bump
+        v.co.y = cy + v.co.y * 0.80 * bump
+        v.co.z = cz + v.co.z * 0.48 * bump
 
     # Crescentic plica semilunaris fold just temporal to caruncle
     bm2 = bmesh.new()

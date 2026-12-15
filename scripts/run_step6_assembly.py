@@ -52,5 +52,4 @@ def render_lighting_hero(width=960, height=540, samples=96, thresh=0.018, tag="v
 
 
 if __name__ == "__main__":
-    render_clay()
-    render_lighting_hero(width=960, height=540, samples=96, thresh=0.018, tag="v1")
+    render_lighting_hero(width=640, height=360, samples=64, thresh=0.02, tag="v1")

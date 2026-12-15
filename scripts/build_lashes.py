@@ -126,29 +126,28 @@ def _generate_lash_row_curves(is_upper: bool, rng):
         pts = np.zeros((n_pts, 3), dtype=np.float32)
         rads = np.zeros(n_pts, dtype=np.float32)
 
-        curl_strength = rng.uniform(0.88, 1.42) if is_upper else rng.uniform(0.65, 1.12)
-        droop = rng.uniform(-0.42, -0.14) if is_upper else rng.uniform(-0.22, 0.04)
-        wiggle_x = rng.normal(0.0, 0.00016)
+        curl_strength = rng.uniform(0.75, 1.22) if is_upper else rng.uniform(0.55, 0.98)
+        droop = rng.uniform(-0.16, -0.01) if is_upper else rng.uniform(-0.20, 0.02)
+        wiggle_x = rng.normal(0.0, 0.00014)
 
         pos = root.copy()
         ds = length / (n_pts - 1)
         for k in range(n_pts):
             t = k / (n_pts - 1)
             pts[k] = (pos.x, pos.y, pos.z)
-            rads[k] = r_root * ((1.0 - t) ** 0.75 * 0.92 + 0.08 * (1.0 - t))
+            rads[k] = r_root * ((1.0 - t) ** 0.78 * 0.92 + 0.08 * (1.0 - t))
 
             if is_upper:
-                # Dip gently down across top of corneal dome first (casting crisp diagonal lash shadows on the iris!)
-                # then sweep upward and gracefully out-of-focus toward camera
-                pitch = droop + curl_strength * (t ** 1.38) * 1.28 + clump_pitch[c_idx] * 0.25 * t
-                dx = fan_x + clump_pull * 14.0 * (t ** 1.2)
+                # Emerge smoothly forward-slightly-down (no fishhook U-loop!) then curl naturally upward
+                pitch = droop + curl_strength * (t ** 1.25) * 1.15 + clump_pitch[c_idx] * 0.22 * t
+                dx = fan_x + clump_pull * 12.0 * (t ** 1.2)
                 dy = math.sin(pitch)
-                dz = math.cos(pitch) * (0.72 - 0.28 * t)
+                dz = math.cos(pitch) * (0.76 - 0.26 * t)
             else:
-                pitch = -0.35 + droop - curl_strength * (t ** 1.22) * 0.72 + clump_pitch[c_idx] * 0.2 * t
-                dx = fan_x + clump_pull * 10.0 * (t ** 1.2)
+                pitch = -0.30 + droop - curl_strength * (t ** 1.20) * 0.65 + clump_pitch[c_idx] * 0.18 * t
+                dx = fan_x + clump_pull * 9.0 * (t ** 1.2)
                 dy = math.sin(pitch)
-                dz = math.cos(pitch) * (0.72 - 0.24 * t)
+                dz = math.cos(pitch) * (0.74 - 0.22 * t)
 
             step_dir = Vector((dx, dy, dz)).normalized()
             pos += step_dir * ds

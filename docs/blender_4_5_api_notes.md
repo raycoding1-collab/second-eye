@@ -56,11 +56,12 @@ Verified against installed binary `/home/antigravity/tools/blender` (`Blender 4.
 - `ShaderNodeBump`: `['Strength', 'Distance', 'Filter Width', 'Height', 'Normal']`
 - `ShaderNodeBsdfGlass`: `['Color', 'Roughness', 'IOR', 'Normal', 'Weight']`
 - `ShaderNodeSubsurfaceScattering`: `['Color', 'Scale', 'Radius', 'IOR', 'Roughness', 'Anisotropy', 'Normal', 'Weight']`
-- `ShaderNodeBsdfHairPrincipled`: `model` in `['CHIANG', 'HUANG']` (use `'HUANG'` for macro close-up eyelashes/vellus hair!), `parametrization` in `['ABSORPTION', 'MELANIN', 'COLOR']`; inputs include `Melanin`, `Melanin Redness`, `Roughness`, `Radial Roughness`, `Coat`, `Aspect Ratio`, `IOR`, `Random Color`, `Random Roughness`.
-- `bpy.data.hair_curves`: native Cycles curves with `add_curves`, `points`, `attributes` (e.g. `'radius'` attribute for true physical lash tapering).
+- `ShaderNodeBsdfHairPrincipled`: `model` in `['CHIANG', 'HUANG']` (use `'HUANG'` for macro close-up eyelashes/vellus hair; note `'Radial Roughness'` only exists under `'CHIANG'`, while `'HUANG'` uses `'Roughness'` + `'Aspect Ratio'`), `parametrization` in `['ABSORPTION', 'MELANIN', 'COLOR']`.
+- `bpy.data.hair_curves`: native Cycles curves with `add_curves`, `points` (`.position`), `attributes` (e.g. `'radius'` attribute for true physical lash tapering).
 
 ## Verified Macro-Scale & Geometry Gotchas
 - **Camera `clip_start`**: Default is `0.1 m` (100 mm), which clips a 100 mm macro camera at 86.7 mm working distance! Always set `cam_data.clip_start = 0.001` (1 mm) and `cam_data.clip_end = 10.0`.
+- **Camera orientation along `-Z`**: `Vector.to_track_quat('-Z', 'Y')` rolls ~90° when looking near world `-Z` (because Blender's reference up vector is world `+Z`). Always construct an explicit orthonormal matrix with `world_up = (0, 1, 0)` (`orient_toward` in `render_utils.py`).
 - **Open-shell normals**: Never rely on `bmesh.ops.recalc_face_normals` for open spherical shells (cornea dome, sclera opening) — explicitly orient face normals outward via dot product against `(face_center - sphere_center)`.
 
 
