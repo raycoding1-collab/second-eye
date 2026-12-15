@@ -32,20 +32,18 @@ from constants import (
 # Parametric anatomical eyeball & palpebral fissure geometry
 # ---------------------------------------------------------------------------
 
-X_NASAL = -0.0136
-X_TEMPORAL = 0.0140
-Y_NASAL = -0.0012
+X_NASAL = -0.0119
+X_TEMPORAL = 0.0120
+Y_NASAL = -0.0011
 Y_TEMPORAL = 0.0005
 
 
 def eyeball_front_z(x: float, y: float, clearance: float = 0.00012) -> float:
     """Front surface Z of the combined sclera + corneal bulge at (x, y), plus tiny anatomical tear clearance."""
     r = math.hypot(x, y)
-    # Smooth corneal bulge vs sclera surface
-    z_sclera = SCLERA_CENTER_Z + math.sqrt(max(EYEBALL_RADIUS**2 - min(r, EYEBALL_RADIUS * 0.995) ** 2, 1e-10))
+    z_sclera = SCLERA_CENTER_Z + math.sqrt(max(EYEBALL_RADIUS**2 - min(r, EYEBALL_RADIUS * 0.992) ** 2, 1e-10))
     if r < CORNEA_LIMBUS_RADIUS + 0.0006:
-        z_cornea = CORNEA_CENTER_Z + math.sqrt(max(CORNEA_RADIUS**2 - min(r, CORNEA_RADIUS * 0.995) ** 2, 1e-10))
-        # Smooth blend across 0.6 mm limbal fillet
+        z_cornea = CORNEA_CENTER_Z + math.sqrt(max(CORNEA_RADIUS**2 - min(r, CORNEA_RADIUS * 0.992) ** 2, 1e-10))
         w = max(0.0, min(1.0, (CORNEA_LIMBUS_RADIUS + 0.0006 - r) / 0.0008))
         w = w * w * (3.0 - 2.0 * w)
         z_surf = z_sclera * (1.0 - w) + max(z_sclera, z_cornea) * w
@@ -56,14 +54,12 @@ def eyeball_front_z(x: float, y: float, clearance: float = 0.00012) -> float:
 
 def upper_lid_xy(u: float):
     """Upper eyelid posterior margin curve for u in [0, 1] (0=nasal inner canthus, 1=temporal outer canthus).
-    Peaks slightly nasally (real anatomy), relaxed calm arc grazing top ~17% of the 11.7 mm iris (+4.65 mm).
+    Relaxed, heavy-calm upper lid grazing the top ~21% of the 11.7 mm iris (+4.25 mm): total calm power, zero effort.
     """
     x = X_NASAL + u * (X_TEMPORAL - X_NASAL)
     y_base = Y_NASAL * (1.0 - u) + Y_TEMPORAL * u
-    # Asymmetric anatomical arch: peaks around u = 0.42 (slightly nasal of pupil center)
-    arch = math.sin(math.pi * (u ** 0.84)) ** 1.12
-    # Subtle natural flatness near central apex (relaxed, unstrained upper lid!)
-    y = y_base + 0.00525 * arch + 0.00018 * math.sin(2.0 * math.pi * u)
+    arch = math.sin(math.pi * (u ** 0.85)) ** 1.10
+    y = y_base + 0.00465 * arch + 0.00014 * math.sin(2.0 * math.pi * u)
     return x, y
 
 
@@ -74,9 +70,8 @@ def lower_lid_xy(u: float):
     x = X_NASAL + u * (X_TEMPORAL - X_NASAL)
     y_base = Y_NASAL * (1.0 - u) + Y_TEMPORAL * u
     arch = math.sin(math.pi * (u ** 1.12)) ** 1.08
-    # Small subtle nasal lacrimal lake scoop near inner canthus (u < 0.14)
-    lake = 0.00035 * math.exp(-((u - 0.07) / 0.055) ** 2)
-    y = y_base - 0.00535 * arch - lake
+    lake = 0.00032 * math.exp(-((u - 0.07) / 0.055) ** 2)
+    y = y_base - 0.00525 * arch - lake
     return x, y
 
 
@@ -304,67 +299,66 @@ def _build_eyelid_skin_mesh(collection, rng):
     skin_ramp = nt.nodes.new("ShaderNodeValToRGB")
     cr = skin_ramp.color_ramp
     cr.elements[0].position = 0.25
-    cr.elements[0].color = (0.32, 0.175, 0.125, 1.0)  # deeper warm skin undertone
+    cr.elements[0].color = (0.125, 0.064, 0.045, 1.0)  # deep quiet warm dermis undertone
     e_m = cr.elements.new(0.55)
-    e_m.color = (0.45, 0.265, 0.195, 1.0)             # natural warm Caucasian/Mediterranean midtone (under AgX)
+    e_m.color = (0.195, 0.108, 0.076, 1.0)             # rich moody midtone (lets blue iris burn brightest!)
     cr.elements[1].position = 0.82
-    cr.elements[1].color = (0.52, 0.325, 0.245, 1.0)  # lighter warm skin patch
+    cr.elements[1].color = (0.255, 0.148, 0.106, 1.0)
     nt.links.new(n_macro.outputs["Fac"], skin_ramp.inputs["Fac"])
 
-    # Slight darkening/reddening inside eyelid crease
     mix_cr = nt.nodes.new("ShaderNodeMix")
     mix_cr.data_type = "RGBA"
-    mix_cr.inputs["B"].default_value = (0.24, 0.125, 0.095, 1.0)
+    mix_cr.inputs["B"].default_value = (0.095, 0.046, 0.036, 1.0)
     nt.links.new(attr_c.outputs["Fac"], mix_cr.inputs["Factor"])
     nt.links.new(skin_ramp.outputs["Color"], mix_cr.inputs["A"])
 
-    # Blend smoothly to moist mucosal coral-pink along the 1.8 mm eyelid margin / waterline!
     mix_wl = nt.nodes.new("ShaderNodeMix")
     mix_wl.data_type = "RGBA"
-    mix_wl.inputs["B"].default_value = (0.48, 0.195, 0.185, 1.0)
+    mix_wl.inputs["B"].default_value = (0.26, 0.092, 0.088, 1.0)
     nt.links.new(attr_w.outputs["Fac"], mix_wl.inputs["Factor"])
     nt.links.new(mix_cr.outputs["Result"], mix_wl.inputs["A"])
     nt.links.new(mix_wl.outputs["Result"], bsdf.inputs["Base Color"])
 
-    # Deep warm human skin SSS
     bsdf.inputs["Subsurface Weight"].default_value = 0.55
     bsdf.inputs["Subsurface Scale"].default_value = 0.0022
-    bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.36, 0.20)
+    bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.34, 0.18)
     bsdf.inputs["Subsurface IOR"].default_value = 1.40
 
-    # 2. Micro-geometry: pores (Voronoi F1 pits) + fine rhomboid skin micro-lines (Voronoi Distance-to-Edge!) + fine grain
+    # 2. True microscopic human skin geometry (~0.12-0.22 mm rhomboid micro-lines + tiny pores)
     vor_pores = nt.nodes.new("ShaderNodeTexVoronoi")
     vor_pores.feature = "F1"
-    vor_pores.inputs["Scale"].default_value = 2100.0
-    vor_pores.inputs["Randomness"].default_value = 0.88
+    vor_pores.inputs["Scale"].default_value = 4600.0
+    vor_pores.inputs["Randomness"].default_value = 0.90
     nt.links.new(tc.outputs["Object"], vor_pores.inputs["Vector"])
 
-    # Rhomboid cross-hatched human skin cell lines (classic macro eyelid skin signature!)
     vor_lines = nt.nodes.new("ShaderNodeTexVoronoi")
     vor_lines.feature = "DISTANCE_TO_EDGE"
-    vor_lines.inputs["Scale"].default_value = 1050.0
-    vor_lines.inputs["Randomness"].default_value = 0.85
+    vor_lines.inputs["Scale"].default_value = 5400.0
+    vor_lines.inputs["Randomness"].default_value = 0.88
     nt.links.new(tc.outputs["Object"], vor_lines.inputs["Vector"])
 
-    # Invert & sharpen pore pits so pores are tiny concave indentations
+    n_crepe = nt.nodes.new("ShaderNodeTexNoise")
+    n_crepe.inputs["Scale"].default_value = 1600.0
+    n_crepe.inputs["Detail"].default_value = 6.0
+    n_crepe.inputs["Roughness"].default_value = 0.62
+    nt.links.new(tc.outputs["Object"], n_crepe.inputs["Vector"])
+
     pore_ramp = nt.nodes.new("ShaderNodeMapRange")
     pore_ramp.inputs["From Min"].default_value = 0.0
-    pore_ramp.inputs["From Max"].default_value = 0.26
+    pore_ramp.inputs["From Max"].default_value = 0.24
     pore_ramp.inputs["To Min"].default_value = 0.0
     pore_ramp.inputs["To Max"].default_value = 1.0
     pore_ramp.clamp = True
     nt.links.new(vor_pores.outputs["Distance"], pore_ramp.inputs["Value"])
 
-    # Fine cell crease lines
     line_ramp = nt.nodes.new("ShaderNodeMapRange")
     line_ramp.inputs["From Min"].default_value = 0.0
-    line_ramp.inputs["From Max"].default_value = 0.14
+    line_ramp.inputs["From Max"].default_value = 0.12
     line_ramp.inputs["To Min"].default_value = 0.0
     line_ramp.inputs["To Max"].default_value = 1.0
     line_ramp.clamp = True
     nt.links.new(vor_lines.outputs["Distance"], line_ramp.inputs["Value"])
 
-    # Combine micro-cell lines (60%) + pores (25%) + fine dermal grain (15%)
     m_lp = nt.nodes.new("ShaderNodeMath")
     m_lp.operation = "MULTIPLY"
     nt.links.new(line_ramp.outputs["Result"], m_lp.inputs[0])
@@ -372,11 +366,10 @@ def _build_eyelid_skin_mesh(collection, rng):
 
     m_comb = nt.nodes.new("ShaderNodeMix")
     m_comb.data_type = "FLOAT"
-    m_comb.inputs["Factor"].default_value = 0.28
+    m_comb.inputs["Factor"].default_value = 0.42
     nt.links.new(m_lp.outputs["Value"], m_comb.inputs["A"])
-    nt.links.new(n_micro.outputs["Fac"], m_comb.inputs["B"])
+    nt.links.new(n_crepe.outputs["Fac"], m_comb.inputs["B"])
 
-    # Suppress dry skin micro-creases on the smooth wet waterline!
     inv_w = nt.nodes.new("ShaderNodeMath")
     inv_w.operation = "SUBTRACT"
     inv_w.inputs[0].default_value = 1.0
@@ -384,46 +377,62 @@ def _build_eyelid_skin_mesh(collection, rng):
 
     bump_str = nt.nodes.new("ShaderNodeMath")
     bump_str.operation = "MULTIPLY"
-    bump_str.inputs[1].default_value = 0.65
+    bump_str.inputs[1].default_value = 0.62
     nt.links.new(inv_w.outputs["Value"], bump_str.inputs[0])
 
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Distance"].default_value = 0.00014
+    bump.inputs["Distance"].default_value = 0.000052
     nt.links.new(bump_str.outputs["Value"], bump.inputs["Strength"])
     nt.links.new(m_comb.outputs["Result"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
-    # 3. Broken-up oily sebum highlights on skin (NEVER uniform plastic roughness!) + glossy wet waterline!
-    # Skin roughness varies between 0.24 (tiny oily sebum peaks on polygonal ridges) and 0.58 (matte troughs/pores)
-    rough_skin = nt.nodes.new("ShaderNodeMapRange")
-    rough_skin.inputs["From Min"].default_value = 0.25
-    rough_skin.inputs["From Max"].default_value = 0.85
-    rough_skin.inputs["To Min"].default_value = 0.56
-    rough_skin.inputs["To Max"].default_value = 0.26
-    rough_skin.clamp = True
-    nt.links.new(m_comb.outputs["Result"], rough_skin.inputs["Value"])
+    # 3. Broken-up oily sebum micro-highlights (patchy natural oil on skin ridges, matte inside pores/troughs!)
+    oil_patch = nt.nodes.new("ShaderNodeTexNoise")
+    oil_patch.inputs["Scale"].default_value = 260.0
+    oil_patch.inputs["Detail"].default_value = 5.0
+    oil_patch.inputs["Roughness"].default_value = 0.55
+    nt.links.new(tc.outputs["Object"], oil_patch.inputs["Vector"])
 
-    # On wet waterline (WaterlineMask=1), roughness drops sharply to gleaming wet 0.045!
+    oil_mult = nt.nodes.new("ShaderNodeMath")
+    oil_mult.operation = "MULTIPLY"
+    nt.links.new(m_lp.outputs["Value"], oil_mult.inputs[0])
+    nt.links.new(oil_patch.outputs["Fac"], oil_mult.inputs[1])
+
+    rough_skin = nt.nodes.new("ShaderNodeMapRange")
+    rough_skin.inputs["From Min"].default_value = 0.15
+    rough_skin.inputs["From Max"].default_value = 0.72
+    rough_skin.inputs["To Min"].default_value = 0.62
+    rough_skin.inputs["To Max"].default_value = 0.24
+    rough_skin.clamp = True
+    nt.links.new(oil_mult.outputs["Value"], rough_skin.inputs["Value"])
+
     mix_rough = nt.nodes.new("ShaderNodeMix")
     mix_rough.data_type = "FLOAT"
-    mix_rough.inputs["B"].default_value = 0.045
+    mix_rough.inputs["B"].default_value = 0.04
     nt.links.new(attr_w.outputs["Fac"], mix_rough.inputs["Factor"])
     nt.links.new(rough_skin.outputs["Result"], mix_rough.inputs["A"])
     nt.links.new(mix_rough.outputs["Result"], bsdf.inputs["Roughness"])
 
-    # Primary skin specular + oily coat (broken up by micro-cells; boosted to 1.0 wet tear coat on waterline!)
-    bsdf.inputs["Specular IOR Level"].default_value = 0.42
+    bsdf.inputs["Specular IOR Level"].default_value = 0.45
+    sebum_coat = nt.nodes.new("ShaderNodeMapRange")
+    sebum_coat.inputs["From Min"].default_value = 0.25
+    sebum_coat.inputs["From Max"].default_value = 0.75
+    sebum_coat.inputs["To Min"].default_value = 0.05
+    sebum_coat.inputs["To Max"].default_value = 0.42
+    sebum_coat.clamp = True
+    nt.links.new(oil_mult.outputs["Value"], sebum_coat.inputs["Value"])
+
     mix_coat = nt.nodes.new("ShaderNodeMix")
     mix_coat.data_type = "FLOAT"
-    mix_coat.inputs["A"].default_value = 0.22  # subtle broken-up skin sebum sheen
-    mix_coat.inputs["B"].default_value = 1.00  # glistening wet waterline
+    mix_coat.inputs["B"].default_value = 1.00
     nt.links.new(attr_w.outputs["Fac"], mix_coat.inputs["Factor"])
+    nt.links.new(sebum_coat.outputs["Result"], mix_coat.inputs["A"])
     nt.links.new(mix_coat.outputs["Result"], bsdf.inputs["Coat Weight"])
 
     mix_crg = nt.nodes.new("ShaderNodeMix")
     mix_crg.data_type = "FLOAT"
-    mix_crg.inputs["A"].default_value = 0.16
-    mix_crg.inputs["B"].default_value = 0.02
+    mix_crg.inputs["A"].default_value = 0.14
+    mix_crg.inputs["B"].default_value = 0.018
     nt.links.new(attr_w.outputs["Fac"], mix_crg.inputs["Factor"])
     nt.links.new(mix_crg.outputs["Result"], bsdf.inputs["Coat Roughness"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Coat Normal"])
@@ -537,12 +546,26 @@ def _build_caruncle(collection, rng):
         v.co.x = cx + 0.0014 + v.co.x * 0.45
         v.co.y = cy + v.co.y * 1.55
         v.co.z = cz - 0.0001 + v.co.z * 0.40
-    # Merge bm2 into bm
     mesh_tmp = bpy.data.meshes.new("TmpPlica")
     bm2.to_mesh(mesh_tmp)
     bm2.free()
     bm.from_mesh(mesh_tmp)
     bpy.data.meshes.remove(mesh_tmp)
+
+    # Wet pink lateral/temporal conjunctival fornix seal tucked inside outer canthus (+X)
+    tx, ty = X_TEMPORAL - 0.0004, Y_TEMPORAL
+    tz = eyeball_front_z(tx, ty, clearance=-0.0002)
+    bm3 = bmesh.new()
+    bmesh.ops.create_icosphere(bm3, subdivisions=3, radius=0.0018)
+    for v in bm3.verts:
+        v.co.x = tx + v.co.x * 0.85
+        v.co.y = ty + v.co.y * 1.15
+        v.co.z = tz + v.co.z * 0.65
+    mesh_tmp2 = bpy.data.meshes.new("TmpLatFornix")
+    bm3.to_mesh(mesh_tmp2)
+    bm3.free()
+    bm.from_mesh(mesh_tmp2)
+    bpy.data.meshes.remove(mesh_tmp2)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new("CaruncleMesh")

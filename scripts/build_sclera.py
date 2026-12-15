@@ -139,22 +139,22 @@ def generate_sclera_textures(seed=MASTER_SEED + 101):
         + 0.10 * np.sin(23.0 * phi + 27.0 * v_grid + 1.3)
     )
 
-    # Off-white warm-ivory-grey base (NEVER pure white!)
-    base_r = 0.78 + 0.015 * mottle
-    base_g = 0.745 + 0.014 * mottle
-    base_b = 0.71 + 0.012 * mottle
+    # Off-white quiet warm-ivory-grey base (NEVER pure white; lets the glacial blue iris burn brightest!)
+    base_r = 0.65 + 0.015 * mottle
+    base_g = 0.615 + 0.014 * mottle
+    base_b = 0.585 + 0.012 * mottle
 
     # Soft cool bluish-slate limbal ring (v in [0, 0.14])
-    limbal_w = np.exp(-((v_grid / 0.085) ** 2))
-    base_r = base_r * (1.0 - 0.22 * limbal_w) + 0.50 * (0.22 * limbal_w)
-    base_g = base_g * (1.0 - 0.18 * limbal_w) + 0.55 * (0.18 * limbal_w)
-    base_b = base_b * (1.0 - 0.14 * limbal_w) + 0.62 * (0.14 * limbal_w)
+    limbal_w = np.exp(-((v_grid / 0.095) ** 2))
+    base_r = base_r * (1.0 - 0.30 * limbal_w) + 0.38 * (0.30 * limbal_w)
+    base_g = base_g * (1.0 - 0.25 * limbal_w) + 0.42 * (0.25 * limbal_w)
+    base_b = base_b * (1.0 - 0.20 * limbal_w) + 0.48 * (0.20 * limbal_w)
 
     # Warm fleshy-rosy corner flush (strongest horizontally & toward nasal caruncle)
     corner_w = np.clip((v_grid - 0.09) / 0.52, 0.0, 1.0) * (0.35 + 0.65 * horiz_corner) * (0.85 + 0.30 * nasal_bias)
-    base_r = base_r * (1.0 - 0.40 * corner_w) + 0.80 * (0.40 * corner_w)
-    base_g = base_g * (1.0 - 0.40 * corner_w) + 0.52 * (0.40 * corner_w)
-    base_b = base_b * (1.0 - 0.40 * corner_w) + 0.46 * (0.40 * corner_w)
+    base_r = base_r * (1.0 - 0.42 * corner_w) + 0.66 * (0.42 * corner_w)
+    base_g = base_g * (1.0 - 0.42 * corner_w) + 0.40 * (0.42 * corner_w)
+    base_b = base_b * (1.0 - 0.42 * corner_w) + 0.35 * (0.42 * corner_w)
 
     # Subtle natural warm yellowish pinguecula hint along horizontal mid-sclera
     ping_w = np.exp(-(((v_grid - 0.22) / 0.11) ** 2)) * (horiz_corner ** 2) * 0.15

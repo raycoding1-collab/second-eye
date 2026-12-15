@@ -15,6 +15,7 @@ import bmesh
 from mathutils import Vector
 
 from constants import CORNEA_APEX_Z, IRIS_BASE_Z
+from render_utils import orient_toward
 
 
 def _setup_negative_fill_world(scene, tint=(0.0025, 0.0038, 0.0065), strength=0.32):
@@ -124,7 +125,7 @@ def _add_key_light(col, name, loc, target, energy, color, spot_deg=34.0, soft_si
     obj = bpy.data.objects.new(name, ld)
     col.objects.link(obj)
     obj.location = Vector(loc)
-    obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+    orient_toward(obj, target)
     return obj
 
 
@@ -141,7 +142,7 @@ def _add_subtle_cool_sky_bounce(col, loc=(-0.09, 0.06, 0.08), energy=0.65, color
     obj = bpy.data.objects.new("SubtleSkyBounce", ld)
     col.objects.link(obj)
     obj.location = Vector(loc)
-    obj.rotation_euler = (Vector((0.0, 0.0, 0.0)) - obj.location).to_track_quat("-Z", "Y").to_euler()
+    orient_toward(obj, (0.0, 0.0, 0.0))
     return obj
 
 
@@ -183,54 +184,76 @@ def _add_micro_tear_bead(col, x=-0.0022, y=-0.00525, r=0.00028):
 # Three Distinct Artistic Concepts (Step 4)
 # ---------------------------------------------------------------------------
 
+def _add_negative_fill_flag(col, name, loc, scale, rot_euler):
+    """Physical cinematographer's black Duvetyne flag/cutter shaping the raking beam so surrounding skin stays dark and quiet."""
+    bpy.ops.mesh.primitive_plane_add(size=1.0)
+    f = bpy.context.active_object
+    f.name = name
+    for c in list(f.users_collection):
+        c.objects.unlink(f)
+    col.objects.link(f)
+    f.location = Vector(loc)
+    f.scale = (*scale, 1.0)
+    f.rotation_euler = rot_euler
+    f.visible_camera = False
+    f.visible_glossy = False
+    f.visible_diffuse = False
+    f.visible_transmission = False
+    f.visible_shadow = True
+    f.data.materials.append(_make_dark_silhouette_mat(name + "Mat"))
+    return f
+
+
 def setup_concept_a_threshold(scene, parent_collection=None):
     """Concept A — 'The Threshold':
-    Tall narrow storm-glass doorway slit with dark iron transom & overcast cold horizon reflected across right cornea;
-    raking golden-amber late-afternoon shaft (+66 deg right, +14 deg up) driving a blazing glacial-blue caustic crescent
-    across the entire left iris + diagonal upper-lash shadows + single micro tear bead on lower meniscus.
+    Tall narrow storm-glass doorway slit with dark iron transom & overcast cold horizon reflected on upper-right corneal shoulder
+    (leaving the pitch-black pupil completely unobstructed & piercing); tightly flagged raking golden-amber shaft driving a
+    blazing glacial-blue caustic crescent across the left iris while plunging surrounding brow/cheek into moody shadow.
     """
     col = bpy.data.collections.new("LightingConceptA_Threshold")
     (scene.collection if parent_collection is None else parent_collection).children.link(col)
 
-    _setup_negative_fill_world(scene, tint=(0.002, 0.003, 0.005), strength=0.25)
+    _setup_negative_fill_world(scene, tint=(0.0012, 0.0018, 0.0032), strength=0.16)
 
-    # Motivated warm raking shaft from right (+X) slightly elevated (+Y), ~33 deg grazing angle:
-    # maximizes focused glacial caustic crescent across the OPPOSITE (-X) half of the iris!
+    # Tightly snooted warm raking shaft from right (+X): low grazing angle drives blazing physical MNEE caustic on left iris!
     _add_key_light(
         col,
         "ThresholdKey",
-        loc=(0.142, 0.034, 0.092),
-        target=(-0.001, -0.0005, 0.0),
-        energy=44.0,
-        color=(1.0, 0.84, 0.66),  # ~3500K warm late-afternoon shaft against cold glacier blue!
-        spot_deg=32.0,
-        soft_size=0.015,
+        loc=(0.158, 0.022, 0.068),
+        target=(-0.0015, -0.0005, 0.0),
+        energy=13.5,
+        color=(1.0, 0.76, 0.50),  # Rich warm ~3200K late-afternoon shaft against cold glacier blue!
+        spot_deg=11.5,
+        soft_size=0.011,
     )
-    # Very quiet dark-room cool sky spill from the open glass door (preserves deep shadow side!)
-    _add_subtle_cool_sky_bounce(col, loc=(0.04, 0.07, 0.11), energy=0.55, color=(0.55, 0.74, 0.98))
+    # Minimal cool sky spill so shadow side stays deep, dark, and quiet
+    _add_subtle_cool_sky_bounce(col, loc=(0.03, 0.07, 0.11), energy=0.08, color=(0.45, 0.70, 1.0))
 
-    # Believable 3D Corneal Reflection: Tall narrow vertical storm-glass doorway + horizontal iron transom + distant dark horizon!
+    # Physical cinematographer's Duvetyne top & right-lower cutter flags: keep the beam slicing strictly across the eye!
+    _add_negative_fill_flag(col, "TopBrowFlag", (0.045, 0.022, 0.038), (0.06, 0.03), (0.2, 0.4, 0.0))
+    _add_negative_fill_flag(col, "BottomCheekFlag", (0.045, -0.022, 0.036), (0.06, 0.03), (-0.2, 0.4, 0.0))
+
+    # Believable 3D Corneal Reflection: Tall narrow storm-glass doorway placed cleanly on upper-right corneal shoulder
+    # (OFF the black pupil so the viewer feels seen straight through!)
     env_parent = bpy.data.objects.new("ThresholdEnvReflection", None)
     col.objects.link(env_parent)
-    env_parent.location = Vector((0.074, 0.044, 0.092))
-    env_parent.rotation_euler = (Vector((0, 0, 0)) - env_parent.location).to_track_quat("-Z", "Y").to_euler()
+    env_parent.location = Vector((0.092, 0.058, 0.082))
+    orient_toward(env_parent, (0.0, 0.0, 0.0))
 
     sky_mat = _make_sky_gradient_mat(
         "StormDoorSkyMat",
-        top_col=(0.48, 0.62, 0.82),
-        mid_col=(0.86, 0.91, 0.98),
-        bot_col=(1.00, 0.84, 0.64),
-        strength=7.2,
+        top_col=(0.45, 0.62, 0.86),
+        mid_col=(0.86, 0.92, 1.00),
+        bot_col=(1.00, 0.80, 0.56),
+        strength=5.8,
     )
     dark_mat = _make_dark_silhouette_mat("DoorFrameMat")
 
-    # Tall vertical glass slit (positioned off-pupil on right cornea so pupil abyss stays menacingly unobstructed!)
-    _add_reflection_plane(col, "DoorPaneUpper", env_parent, (0.0, 0.032, 0.0), (0.042, 0.092), sky_mat)
-    _add_reflection_plane(col, "DoorPaneLower", env_parent, (0.0, -0.044, 0.0), (0.042, 0.040), sky_mat)
-    _add_reflection_plane(col, "SideLightStrip", env_parent, (0.032, 0.018, 0.0), (0.010, 0.115), sky_mat)
-    _add_reflection_plane(col, "HorizonBand", env_parent, (0.0, -0.010, -0.002), (0.075, 0.014), dark_mat, rot_z=0.06)
+    _add_reflection_plane(col, "DoorPaneUpper", env_parent, (0.0, 0.028, 0.0), (0.034, 0.078), sky_mat)
+    _add_reflection_plane(col, "DoorPaneLower", env_parent, (0.0, -0.038, 0.0), (0.034, 0.032), sky_mat)
+    _add_reflection_plane(col, "SideLightStrip", env_parent, (0.026, 0.014, 0.0), (0.008, 0.098), sky_mat)
+    _add_reflection_plane(col, "HorizonBand", env_parent, (0.0, -0.008, -0.002), (0.075, 0.012), dark_mat, rot_z=0.05)
 
-    # Signature unforgettable micro-detail: single gleaming micro tear bead at lower-left limbus lip
     _add_micro_tear_bead(col, x=-0.0024, y=-0.00520, r=0.00026)
 
     return {"collection": col, "name": "concept_a_threshold"}
@@ -244,42 +267,42 @@ def setup_concept_b_inverted_crown(scene, parent_collection=None):
     col = bpy.data.collections.new("LightingConceptB_InvertedCrown")
     (scene.collection if parent_collection is None else parent_collection).children.link(col)
 
-    _setup_negative_fill_world(scene, tint=(0.0018, 0.0025, 0.0045), strength=0.22)
+    _setup_negative_fill_world(scene, tint=(0.0015, 0.0022, 0.0042), strength=0.18)
 
     _add_key_light(
         col,
         "EmberKey",
-        loc=(0.128, -0.056, 0.086),
+        loc=(0.130, -0.056, 0.078),
         target=(-0.001, 0.001, 0.0),
-        energy=46.0,
-        color=(1.0, 0.72, 0.44),
-        spot_deg=34.0,
-        soft_size=0.014,
+        energy=12.5,
+        color=(1.0, 0.68, 0.38),
+        spot_deg=18.0,
+        soft_size=0.012,
     )
-    _add_subtle_cool_sky_bounce(col, loc=(-0.04, 0.09, 0.10), energy=0.52, color=(0.45, 0.68, 1.0))
+    _add_subtle_cool_sky_bounce(col, loc=(-0.04, 0.09, 0.10), energy=0.16, color=(0.45, 0.68, 1.0))
 
     env_parent = bpy.data.objects.new("HearthEnvReflection", None)
     col.objects.link(env_parent)
     env_parent.location = Vector((0.068, -0.032, 0.092))
-    env_parent.rotation_euler = (Vector((0, 0, 0)) - env_parent.location).to_track_quat("-Z", "Y").to_euler()
+    orient_toward(env_parent, (0.0, 0.0, 0.0))
 
     warm_slit = _make_sky_gradient_mat(
         "HearthSlitMat",
         top_col=(1.0, 0.78, 0.48),
         mid_col=(1.0, 0.62, 0.28),
         bot_col=(0.45, 0.20, 0.08),
-        strength=7.8,
+        strength=5.5,
     )
-    _add_reflection_plane(col, "HearthSlitL", env_parent, (-0.026, 0.0, 0.0), (0.044, 0.018), warm_slit)
-    _add_reflection_plane(col, "HearthSlitR", env_parent, (0.024, 0.003, 0.0), (0.036, 0.016), warm_slit)
-    _add_reflection_plane(col, "HearthGlint", env_parent, (0.054, -0.004, 0.0), (0.012, 0.010), warm_slit)
+    _add_reflection_plane(col, "HearthSlitL", env_parent, (-0.024, 0.0, 0.0), (0.038, 0.016), warm_slit)
+    _add_reflection_plane(col, "HearthSlitR", env_parent, (0.022, 0.003, 0.0), (0.032, 0.014), warm_slit)
+    _add_reflection_plane(col, "HearthGlint", env_parent, (0.050, -0.004, 0.0), (0.010, 0.009), warm_slit)
 
     cold_parent = bpy.data.objects.new("PolarNightReflection", None)
     col.objects.link(cold_parent)
     cold_parent.location = Vector((-0.072, 0.062, 0.095))
-    cold_parent.rotation_euler = (Vector((0, 0, 0)) - cold_parent.location).to_track_quat("-Z", "Y").to_euler()
-    cold_mat = _make_emission_mat("PolarNightMat", (0.42, 0.64, 0.95), strength=2.2)
-    _add_reflection_plane(col, "ColdHorizon", cold_parent, (0.0, 0.0, 0.0), (0.055, 0.022), cold_mat, rot_z=-0.12)
+    orient_toward(cold_parent, (0.0, 0.0, 0.0))
+    cold_mat = _make_emission_mat("PolarNightMat", (0.42, 0.64, 0.95), strength=1.6)
+    _add_reflection_plane(col, "ColdHorizon", cold_parent, (0.0, 0.0, 0.0), (0.052, 0.020), cold_mat, rot_z=-0.12)
 
     return {"collection": col, "name": "concept_b_inverted_crown"}
 
@@ -292,36 +315,36 @@ def setup_concept_c_north_aperture(scene, parent_collection=None):
     col = bpy.data.collections.new("LightingConceptC_NorthAperture")
     (scene.collection if parent_collection is None else parent_collection).children.link(col)
 
-    _setup_negative_fill_world(scene, tint=(0.0022, 0.0035, 0.0062), strength=0.28)
+    _setup_negative_fill_world(scene, tint=(0.0018, 0.0030, 0.0055), strength=0.22)
 
     _add_key_light(
         col,
         "NorthApertureKey",
-        loc=(0.125, 0.088, 0.092),
+        loc=(0.128, 0.086, 0.084),
         target=(-0.001, -0.0015, 0.0),
-        energy=46.0,
-        color=(1.0, 0.88, 0.74),
-        spot_deg=34.0,
-        soft_size=0.015,
+        energy=12.5,
+        color=(1.0, 0.85, 0.68),
+        spot_deg=18.0,
+        soft_size=0.013,
     )
-    _add_subtle_cool_sky_bounce(col, loc=(0.02, 0.10, 0.11), energy=0.58, color=(0.56, 0.75, 1.0))
+    _add_subtle_cool_sky_bounce(col, loc=(0.02, 0.10, 0.11), energy=0.16, color=(0.56, 0.75, 1.0))
 
     env_parent = bpy.data.objects.new("ApertureEnvReflection", None)
     col.objects.link(env_parent)
     env_parent.location = Vector((0.062, 0.072, 0.092))
-    env_parent.rotation_euler = (Vector((0, 0, 0)) - env_parent.location).to_track_quat("-Z", "Y").to_euler()
+    orient_toward(env_parent, (0.0, 0.0, 0.0))
 
     sky_mat = _make_sky_gradient_mat(
         "ApertureSkyMat",
         top_col=(0.45, 0.66, 0.94),
         mid_col=(0.82, 0.90, 1.00),
         bot_col=(1.00, 0.92, 0.80),
-        strength=7.5,
+        strength=5.4,
     )
     dark_mat = _make_dark_silhouette_mat("ApertureBeamMat")
 
-    _add_reflection_plane(col, "SkyPaneMain", env_parent, (-0.012, 0.015, 0.0), (0.060, 0.064), sky_mat, rot_z=-0.18)
-    _add_reflection_plane(col, "SkyPaneWing", env_parent, (0.034, -0.005, 0.0), (0.022, 0.044), sky_mat, rot_z=-0.18)
+    _add_reflection_plane(col, "SkyPaneMain", env_parent, (-0.012, 0.015, 0.0), (0.054, 0.058), sky_mat, rot_z=-0.18)
+    _add_reflection_plane(col, "SkyPaneWing", env_parent, (0.032, -0.005, 0.0), (0.020, 0.040), sky_mat, rot_z=-0.18)
     _add_reflection_plane(col, "RafterBar", env_parent, (0.005, 0.008, -0.002), (0.110, 0.009), dark_mat, rot_z=0.35)
     _add_reflection_plane(col, "BranchTwig", env_parent, (-0.018, 0.024, -0.003), (0.065, 0.0035), dark_mat, rot_z=-0.52)
 

@@ -73,12 +73,15 @@ def collarette_t_at(phi):
 
 
 def iris_xy_from_polar(t, phi):
-    """Map normalized (t, phi) -> anatomical (x, y) with slightly off-center pupil."""
+    """Map normalized (t, phi) -> anatomical (x, y) with slightly off-center pupil.
+    Extends dark peripheral skirt cleanly to 6.75 mm behind sclera opening so refracted rays see zero gaps.
+    """
     rp = pupil_radius_at(phi)
     w = (1.0 - t) ** 1.35
     cx = IRIS_PUPIL_OFFSET_X * w
     cy = IRIS_PUPIL_OFFSET_Y * w
-    r = rp + t * (IRIS_OUTER_RADIUS - rp)
+    r_max = IRIS_OUTER_RADIUS + 0.00065  # 6.75 mm tucked cleanly behind sclera wall
+    r = rp + t * (r_max - rp)
     return cx + r * np.cos(phi), cy + r * np.sin(phi)
 
 
@@ -181,6 +184,14 @@ def _create_pupil_chamber_and_backplate(collection):
         for iu in range(u_seg):
             jn = (iu + 1) % u_seg
             bm.faces.new((r0[iu], r0[jn], r1[jn], r1[iu]))
+
+    # Light-tight dark choroid baffle wall rising from outer iris edge up to z=-0.00005 behind the sclera opening
+    # (prevents warm reddish eyelid/sclera underside light from leaking into the outer dark iris rim!)
+    outer_r = rings[-1]
+    baffle_top = [bm.verts.new((v.co.x * 1.02, v.co.y * 1.02, -0.00005)) for v in outer_r]
+    for iu in range(u_seg):
+        jn = (iu + 1) % u_seg
+        bm.faces.new((outer_r[iu], outer_r[jn], baffle_top[jn], baffle_top[iu]))
 
     # Deep velvet-black pupil cavity descending 6.5 mm behind pupil
     cav_rings = [rings[0]]

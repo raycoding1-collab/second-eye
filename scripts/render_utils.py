@@ -103,13 +103,32 @@ def create_macro_camera(
     cam_data.dof.aperture_fstop = fstop
     cam_data.dof.aperture_blades = aperture_blades
 
+    from mathutils import Matrix
+
     cam_obj = bpy.data.objects.new(name, cam_data)
     scene.collection.objects.link(cam_obj)
     cam_obj.location = loc
-    direction = tgt - loc
-    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    orient_toward(cam_obj, tgt)
     scene.camera = cam_obj
     return cam_obj
+
+
+def orient_toward(obj, target, world_up=(0.0, 1.0, 0.0)):
+    """Point object's -Z axis strictly toward target with local +Y aligned to world_up (zero roll)."""
+    from mathutils import Matrix
+
+    fwd = (Vector(target) - obj.location).normalized()
+    w_up = Vector(world_up).normalized()
+    if abs(fwd.dot(w_up)) > 0.999:
+        w_up = Vector((0.0, 0.0, 1.0))
+    right = fwd.cross(w_up).normalized()
+    up = right.cross(fwd).normalized()
+    rot_mat = Matrix((
+        (right.x, up.x, -fwd.x),
+        (right.y, up.y, -fwd.y),
+        (right.z, up.z, -fwd.z),
+    ))
+    obj.rotation_euler = rot_mat.to_euler()
 
 
 def setup_restrained_compositor(
