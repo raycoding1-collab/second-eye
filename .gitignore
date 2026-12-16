@@ -5,3 +5,7 @@ __pycache__/
 .DS_Store
 tmp/
 *.exr.tmp
+renders/step7_review/*.blend
+renders/final_4k/strip_*.exr
+renders/final_4k/second_eye_4k_linear_stitched.exr
+renders/final_4k/second_eye_4k_clean.png

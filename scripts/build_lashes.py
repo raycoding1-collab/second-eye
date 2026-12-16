@@ -30,18 +30,18 @@ def _create_lash_material(name: str):
     hair.model = "HUANG"
     hair.parametrization = "MELANIN"
     # Rich dark charcoal-espresso (real lashes aren't pure RGB 0,0,0 — thin tips transmit warm amber-brown!)
-    hair.inputs["Melanin"].default_value = 0.98
-    hair.inputs["Melanin Redness"].default_value = 0.25
-    hair.inputs["Roughness"].default_value = 0.26
+    hair.inputs["Melanin"].default_value = 0.90
+    hair.inputs["Melanin Redness"].default_value = 0.14
+    hair.inputs["Roughness"].default_value = 0.28
     if "Radial Roughness" in hair.inputs:
-        hair.inputs["Radial Roughness"].default_value = 0.32
+        hair.inputs["Radial Roughness"].default_value = 0.36
     if "Coat" in hair.inputs:
-        hair.inputs["Coat"].default_value = 0.14
+        hair.inputs["Coat"].default_value = 0.12
     hair.inputs["IOR"].default_value = 1.55
     if "Aspect Ratio" in hair.inputs:
         hair.inputs["Aspect Ratio"].default_value = 0.85
-    hair.inputs["Random Color"].default_value = 0.12
-    hair.inputs["Random Roughness"].default_value = 0.24
+    hair.inputs["Random Color"].default_value = 0.16
+    hair.inputs["Random Roughness"].default_value = 0.26
     nt.links.new(hair.outputs["BSDF"], out.inputs["Surface"])
     return mat
 
@@ -75,42 +75,45 @@ def _generate_lash_row_curves(is_upper: bool, rng):
     strand_radii = []
 
     if is_upper:
-        n_total = 185
+        n_total = 210
         n_rows = 3
-        u_min, u_max = 0.06, 0.97
+        u_min, u_max = 0.04, 0.96
     else:
-        n_total = 118
+        n_total = 78
         n_rows = 2
-        u_min, u_max = 0.10, 0.96
+        u_min, u_max = 0.16, 0.86
 
-    n_clumps = 26 if is_upper else 18
+    n_clumps = 28 if is_upper else 16
     clump_us = np.sort(rng.uniform(u_min + 0.03, u_max - 0.03, size=n_clumps))
     clump_pitch = rng.normal(0.0, 0.12, size=n_clumps)
 
     for i in range(n_total):
         u_base = u_min + (u_max - u_min) * (i / max(n_total - 1, 1))
-        u = float(np.clip(u_base + rng.normal(0.0, 0.012), u_min, u_max))
+        u = float(np.clip(u_base + rng.normal(0.0, 0.011), u_min, u_max))
 
         row = int(rng.integers(0, n_rows))
         root = sample_anterior_lash_edge(u, is_upper)
-        row_y_off = (0.00022 * row if is_upper else -0.00022 * row) + rng.normal(0.0, 0.00007)
-        # Plant root cleanly tucked 0.05 mm inside anterior margin skin (zero floating gap!)
-        row_z_off = -0.00005 - 0.00008 * row + rng.normal(0.0, 0.00003)
-        root = Vector((root.x + rng.normal(0.0, 0.00006), root.y + row_y_off, root.z + row_z_off))
+        row_y_off = (0.00022 * row if is_upper else -0.00020 * row) + rng.normal(0.0, 0.00006)
+        # Plant root cleanly at anterior margin edge (slightly forward on lower lid so lashes never bury inside lower lid roll!)
+        if is_upper:
+            row_z_off = -0.00005 - 0.00008 * row + rng.normal(0.0, 0.00003)
+        else:
+            row_z_off = 0.00018 - 0.00006 * row + rng.normal(0.0, 0.00003)
+        root = Vector((root.x + rng.normal(0.0, 0.00005), root.y + row_y_off, root.z + row_z_off))
 
         span_curve = math.sin(math.pi * ((u - u_min) / (u_max - u_min))) ** 0.48
-        temp_boost = 0.72 + 0.46 * u
+        temp_boost = 0.76 + 0.44 * u
         is_baby = rng.random() < 0.22
         if is_upper:
-            length = rng.uniform(0.0068, 0.0105) * span_curve * temp_boost
+            length = rng.uniform(0.0066, 0.0102) * span_curve * temp_boost
             if is_baby:
                 length *= rng.uniform(0.38, 0.62)
-            r_root = rng.uniform(0.000058, 0.000088) * (0.68 if is_baby else 1.0)
+            r_root = rng.uniform(0.000054, 0.000080) * (0.68 if is_baby else 1.0)
         else:
-            length = rng.uniform(0.0038, 0.0058) * span_curve * (0.82 + 0.22 * u)
+            length = rng.uniform(0.0028, 0.0044) * span_curve * (0.82 + 0.16 * u)
             if is_baby:
-                length *= rng.uniform(0.40, 0.65)
-            r_root = rng.uniform(0.000040, 0.000064) * (0.70 if is_baby else 1.0)
+                length *= rng.uniform(0.42, 0.65)
+            r_root = rng.uniform(0.000030, 0.000046) * (0.72 if is_baby else 1.0)
 
         c_idx = int(np.argmin(np.abs(clump_us - u)))
         d_clump = clump_us[c_idx] - u
@@ -118,16 +121,16 @@ def _generate_lash_row_curves(is_upper: bool, rng):
         if abs(d_clump) < 0.038 and rng.random() < 0.70:
             clump_pull = d_clump * rng.uniform(0.55, 0.98)
 
-        fan_x = (u - 0.35) * (0.82 if is_upper else 0.52) + rng.normal(0.0, 0.18 if is_upper else 0.24)
-        if rng.random() < (0.12 if is_upper else 0.22):
-            fan_x += rng.choice([-1.0, 1.0]) * rng.uniform(0.28, 0.54)
+        fan_x = (u - 0.35) * (0.78 if is_upper else 0.44) + rng.normal(0.0, 0.16 if is_upper else 0.18)
+        if rng.random() < (0.10 if is_upper else 0.12):
+            fan_x += rng.choice([-1.0, 1.0]) * rng.uniform(0.22, 0.40)
 
         n_pts = 14
         pts = np.zeros((n_pts, 3), dtype=np.float32)
         rads = np.zeros(n_pts, dtype=np.float32)
 
         curl_strength = rng.uniform(0.75, 1.22) if is_upper else rng.uniform(0.62, 1.18)
-        droop = rng.uniform(-0.16, -0.01) if is_upper else rng.uniform(-0.24, 0.08)
+        droop = rng.uniform(-0.16, -0.01) if is_upper else rng.uniform(-0.20, 0.06)
         wiggle_x = rng.normal(0.0, 0.00016 if is_upper else 0.00024)
 
         pos = root.copy()
@@ -144,10 +147,10 @@ def _generate_lash_row_curves(is_upper: bool, rng):
                 dy = math.sin(pitch)
                 dz = math.cos(pitch) * (0.76 - 0.26 * t)
             else:
-                pitch = -0.30 + droop - curl_strength * (t ** 1.20) * 0.65 + clump_pitch[c_idx] * 0.18 * t
-                dx = fan_x + clump_pull * 9.0 * (t ** 1.2)
+                pitch = -0.34 + droop - curl_strength * (t ** 1.18) * 0.62 + clump_pitch[c_idx] * 0.20 * t
+                dx = fan_x + clump_pull * 9.5 * (t ** 1.2)
                 dy = math.sin(pitch)
-                dz = math.cos(pitch) * (0.74 - 0.22 * t)
+                dz = math.cos(pitch) * (0.68 - 0.22 * t)
 
             step_dir = Vector((dx, dy, dz)).normalized()
             pos += step_dir * ds

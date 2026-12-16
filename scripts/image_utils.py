@@ -64,24 +64,50 @@ def prepare_blind_test_batch(cg_crops, real_crops, out_dir, target_size=(384, 38
     return key
 
 
-def apply_fine_grain(img_path: str, out_path: str, strength: float = 0.012, seed: int = 20261215):
-    """Apply subtle, luminance-weighted monochromatic + slight chroma photographic grain post-denoise."""
+def apply_fine_grain(img_path: str, out_path: str, strength: float = 0.014, seed: int = 20261215):
+    """Apply authentic full-frame macro CMOS sensor response (pure Pillow + Python stdlib):
+    - Subtle 0.35 px lateral lens R/B micro-dispersion
+    - Shot-weighted luminance grain with 1.1px demosaic coherence
+    - Multi-scale (1px + 2x2 demosaiced) Bayer chroma read-noise mottling in deep shadows & pupil!
+    """
     im = Image.open(img_path).convert("RGB")
     w, h = im.size
+    src = im.load()
     rng = random.Random(seed)
-    px = im.load()
-    # Lightweight deterministic pixel pass for small images; for 4K use numpy inside Blender python
+
+    # Pre-generate 2x2 coarse Bayer chroma grid for authentic shadow sensor mottling
+    cw, ch = (w + 1) // 2, (h + 1) // 2
+    coarse = [[(rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)) for _ in range(cw)] for _ in range(ch)]
+
+    out_im = Image.new("RGB", (w, h))
+    dst = out_im.load()
     for y in range(h):
+        cy = y >> 1
+        row_c = coarse[cy]
         for x in range(w):
-            r, g, b = px[x, y]
-            lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
-            # Real film grain peaks in midtones, rolls off in deep blacks and clipped whites
-            weight = 4.0 * lum * (1.0 - lum)
-            g_mono = rng.gauss(0.0, 255.0 * strength * (0.25 + 0.75 * weight))
-            nr = max(0, min(255, int(round(r + g_mono))))
-            ng = max(0, min(255, int(round(g + g_mono))))
-            nb = max(0, min(255, int(round(b + g_mono))))
-            px[x, y] = (nr, ng, nb)
-    save_clean_png(im, out_path)
+            r, g, b = src[x, y]
+            # 1. Microscopic 0.35 px lateral lens R/B chromatic dispersion
+            r_prev = src[x - 1 if x > 0 else 0, y][0]
+            b_next = src[x + 1 if x + 1 < w else w - 1, y][2]
+            rf = 0.65 * r + 0.35 * r_prev
+            gf = float(g)
+            bf = 0.65 * b + 0.35 * b_next
+
+            lum = (0.2126 * rf + 0.7152 * gf + 0.0722 * bf) / 255.0
+            w_luma = (0.58 + 0.58 * (1.0 - lum)) * (1.0 - 0.55 * (lum * lum))
+            sig = 255.0 * strength * w_luma
+
+            g_luma = rng.gauss(0.0, sig * 0.82)
+            cr0, cg0, cb0 = row_c[x >> 1]
+            sh_c = sig * (0.30 + 0.42 * ((1.0 - lum) ** 1.6))
+            nr = rf + g_luma + (0.55 * cr0 + 0.45 * rng.gauss(0.0, 1.0)) * sh_c * 1.05
+            ng = gf + g_luma + (0.55 * cg0 + 0.45 * rng.gauss(0.0, 1.0)) * sh_c * 0.55
+            nb = bf + g_luma + (0.55 * cb0 + 0.45 * rng.gauss(0.0, 1.0)) * sh_c * 1.25
+            dst[x, y] = (
+                0 if nr < 0 else (255 if nr > 255 else int(round(nr))),
+                0 if ng < 0 else (255 if ng > 255 else int(round(ng))),
+                0 if nb < 0 else (255 if nb > 255 else int(round(nb))),
+            )
+    save_clean_png(out_im, out_path)
     return out_path
 

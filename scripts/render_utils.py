@@ -62,7 +62,7 @@ def configure_cycles_render(
     c.volume_bounces = 0
     c.transparent_max_bounces = 8
     c.sample_clamp_direct = 0.0
-    c.sample_clamp_indirect = 10.0
+    c.sample_clamp_indirect = 180.0
 
     # AgX color management
     scene.view_settings.view_transform = "AgX"

@@ -1,0 +1,32 @@
+[
+  [
+    "sample_01.png",
+    "CG",
+    "reviews/blind_round4/_cg_grained/crop4k_limbus_sclera.png"
+  ],
+  [
+    "sample_02.png",
+    "REAL",
+    "reviews/blind_round4/_real_controls/real_limbus.png"
+  ],
+  [
+    "sample_03.png",
+    "CG",
+    "reviews/blind_round4/_cg_grained/crop4k_tear_meniscus.png"
+  ],
+  [
+    "sample_04.png",
+    "REAL",
+    "reviews/blind_round4/_real_controls/real_tear.png"
+  ],
+  [
+    "sample_05.png",
+    "REAL",
+    "reviews/blind_round4/_real_controls/real_iris.png"
+  ],
+  [
+    "sample_06.png",
+    "CG",
+    "reviews/blind_round4/_cg_grained/crop4k_iris_collarette.png"
+  ]
+]

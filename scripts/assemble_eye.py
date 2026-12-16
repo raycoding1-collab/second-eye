@@ -67,7 +67,7 @@ def build_full_eye_scene(
     clay: bool = False,
     cam_distance: float = CAMERA_DEFAULT_DISTANCE,
     cam_offset=(0.0, -0.0003),
-    fstop: float = 13.0,
+    fstop: float = 15.0,
     exposure: float = 0.0,
     agx_look: str = "AgX - Medium High Contrast",
     color_depth: str = "8",
@@ -105,11 +105,12 @@ def build_full_eye_scene(
     light_parts = CONCEPT_BUILDERS[concept](scene)
 
     # 100 mm macro camera on full frame:
-    # Subtle off-axis perspective (-1.8 deg) makes corneal bulge & deep sunken iris feel monumentally alive,
-    # while keeping direct intense eye contact ("viewer feels seen through, not just looked at").
-    cam_loc = (cam_offset[0] - 0.0016, cam_offset[1] + 0.0004, cam_distance)
-    cam_tgt = (cam_offset[0], cam_offset[1], IRIS_BASE_Z + 0.00025)
-    # Focus distance locked cleanly on virtual iris image plane (~0.45 mm ahead of physical iris due to 1.376 refraction!)
+    # Extreme macro framing: iris fills ~68-70% (~2/3) of frame height so pinched outer corner drops cleanly off-edge,
+    # keeping lids/lashes/skin softly framing the edges while the viewer feels locked in an intimate, unblinking gaze!
+    dist_hero = min(cam_distance, 0.0685)
+    cam_loc = (cam_offset[0] - 0.0112, cam_offset[1] + 0.0016, dist_hero)
+    cam_tgt = (cam_offset[0] + 0.0005, cam_offset[1] - 0.0004, IRIS_BASE_Z + 0.00020)
+    # Focus distance locked cleanly on virtual iris image plane (~0.35 mm ahead of physical iris due to 1.376 refraction!)
     focus_d = (Vector(cam_tgt) - Vector(cam_loc)).length - 0.00035
     cam = create_macro_camera(
         scene,

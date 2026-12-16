@@ -61,7 +61,7 @@ def _setup_negative_fill_world(scene, tint=(0.0025, 0.0038, 0.0065), strength=0.
     nt.links.new(mix_z.outputs["Result"], room_ramp.inputs["Fac"])
 
     bg_gloss = nt.nodes.new("ShaderNodeBackground")
-    bg_gloss.inputs["Strength"].default_value = 1.15
+    bg_gloss.inputs["Strength"].default_value = 0.38
     nt.links.new(room_ramp.outputs["Color"], bg_gloss.inputs["Color"])
 
     lp = nt.nodes.new("ShaderNodeLightPath")
@@ -186,6 +186,8 @@ def _add_subtle_cool_sky_bounce(col, loc=(-0.09, 0.06, 0.08), energy=0.65, color
     col.objects.link(obj)
     obj.location = Vector(loc)
     orient_toward(obj, (0.0, 0.0, 0.0))
+    # Never reflect bounce fill area lights as fake rectangular softboxes on the cornea!
+    obj.visible_glossy = False
     return obj
 
 
@@ -256,71 +258,119 @@ def setup_concept_a_threshold(scene, parent_collection=None):
     col = bpy.data.collections.new("LightingConceptA_Threshold")
     (scene.collection if parent_collection is None else parent_collection).children.link(col)
 
-    _setup_negative_fill_world(scene, tint=(0.0012, 0.0018, 0.0032), strength=0.16)
+    _setup_negative_fill_world(scene, tint=(0.0010, 0.0015, 0.0028), strength=0.08)
 
-    # Tightly snooted warm raking shaft from right (+X): low grazing angle drives blazing physical MNEE caustic on left iris!
+    # Dramatic raking golden-amber shaft from extreme right (+X, low elevation): carves deep 3D shadow relief across
+    # displaced iris ridges, breaks radial uniformity, and blasts a physical MNEE caustic crescent across the left/lower iris!
     key_obj = _add_key_light(
         col,
         "ThresholdKey",
-        loc=(0.158, 0.022, 0.068),
-        target=(-0.0015, -0.0005, 0.0),
-        energy=13.5,
-        color=(1.0, 0.76, 0.50),  # Rich warm ~3200K late-afternoon shaft against cold glacier blue!
-        spot_deg=11.5,
-        soft_size=0.013,
+        loc=(0.175, 0.018, 0.036),
+        target=(-0.0025, -0.0006, 0.0),
+        energy=27.0,
+        color=(1.0, 0.70, 0.40),  # Rich warm ~2900K raking late-afternoon beam against cold glacier blue!
+        spot_deg=8.6,
+        soft_size=0.011,
     )
-    # Prevent a bare circular spotlight disk in the cornea mirror: the storm-glass doorway panes below provide the exact motivated catchlight!
+    key_obj.data.spot_blend = 0.55
+    # Prevent a bare circular spotlight disk in the cornea mirror: the storm-glass window below provides the exact motivated catchlight!
     key_obj.visible_glossy = False
-    # Minimal cool sky spill so shadow side stays deep, dark, and quiet
-    _add_subtle_cool_sky_bounce(col, loc=(0.03, 0.07, 0.11), energy=0.08, color=(0.45, 0.70, 1.0))
 
-    # Physical cinematographer's Duvetyne top & right-lower cutter flags: keep the beam slicing strictly across the eye!
-    _add_negative_fill_flag(col, "TopBrowFlag", (0.045, 0.022, 0.038), (0.06, 0.03), (0.2, 0.4, 0.0))
-    _add_negative_fill_flag(col, "BottomCheekFlag", (0.045, -0.0185, 0.036), (0.06, 0.03), (-0.2, 0.4, 0.0))
+    # Whisper-quiet fill bounces (glossy-hidden!) so shadows stay deep warm-umber without reading muddy grey or flat-lit
+    _add_subtle_cool_sky_bounce(col, loc=(0.03, 0.07, 0.11), energy=0.025, color=(0.55, 0.72, 0.95))
+    _add_subtle_cool_sky_bounce(col, loc=(-0.09, -0.02, 0.09), energy=0.040, color=(0.95, 0.58, 0.34))
 
-    # Believable 3D Corneal Reflection: Tall narrow storm-glass doorway placed cleanly on upper-right corneal shoulder
-    # aligned with the motivated right-hand sun shaft (keeping the pitch-black pupil clear & piercing!)
+    # Physical cinematographer's Duvetyne top & lower cutter flags: shape the beam into a tight dramatic slit across the eye!
+    _add_negative_fill_flag(col, "TopBrowFlag", (0.048, 0.0195, 0.030), (0.07, 0.035), (0.22, 0.42, 0.0))
+    _add_negative_fill_flag(col, "BottomCheekFlag", (0.048, -0.0165, 0.029), (0.07, 0.035), (-0.22, 0.42, 0.0))
+
+    # Believable, unforgettable 3D World Reflection on the Cornea (NEVER a plain white softbox rectangle!):
+    # True HDR outdoor arched storm-window positioned via spherical cornea mirror law for the 9.5-deg oblique macro camera:
+    # Strength=135 -> * 2.6% corneal Fresnel = ~3.5 linear crisp HDR wet specular punch!
+    # Curving over the 7.8 mm cornea dome: silver storm-cloud break, burning warm amber horizon slit,
+    # razor-crisp curved black iron mullions, arched top spandrels, and dark angled distant roofline silhouette!
     env_parent = bpy.data.objects.new("ThresholdEnvReflection", None)
     col.objects.link(env_parent)
-    env_parent.location = Vector((0.148, 0.062, 0.062))
+    env_parent.location = Vector((0.092, 0.036, 0.100))
     orient_toward(env_parent, (0.0, 0.0, 0.0))
 
-    sky_mat = _make_sky_gradient_mat(
-        "StormDoorSkyMat",
-        top_col=(0.42, 0.60, 0.86),
-        mid_col=(0.86, 0.92, 1.00),
-        bot_col=(1.00, 0.80, 0.56),
-        strength=5.8,
-    )
-    sun_slit_mat = _make_sky_gradient_mat(
-        "StormDoorSunSlitMat",
-        top_col=(1.00, 0.92, 0.78),
-        mid_col=(1.00, 0.84, 0.58),
-        bot_col=(0.95, 0.72, 0.44),
-        strength=13.5,
-    )
+    # Storm-cloud textured overcast sky shader (true HDR contrast — gleaming wet silver/amber panes, dark storm zenith!)
+    storm_mat = bpy.data.materials.new("StormThresholdWorldMat")
+    storm_mat.use_nodes = True
+    snt = storm_mat.node_tree
+    snt.nodes.clear()
+    sout = snt.nodes.new("ShaderNodeOutputMaterial")
+    sem = snt.nodes.new("ShaderNodeEmission")
+    sem.inputs["Strength"].default_value = 135.0
+
+    stc = snt.nodes.new("ShaderNodeTexCoord")
+    ssep = snt.nodes.new("ShaderNodeSeparateXYZ")
+    snt.links.new(stc.outputs["Generated"], ssep.inputs["Vector"])
+
+    # Horizontal stretched storm clouds
+    smap = snt.nodes.new("ShaderNodeMapping")
+    smap.inputs["Scale"].default_value = (1.8, 5.5, 1.0)
+    snt.links.new(stc.outputs["Generated"], smap.inputs["Vector"])
+
+    scloud = snt.nodes.new("ShaderNodeTexNoise")
+    scloud.inputs["Scale"].default_value = 3.2
+    scloud.inputs["Detail"].default_value = 6.0
+    scloud.inputs["Roughness"].default_value = 0.65
+    snt.links.new(smap.outputs["Vector"], scloud.inputs["Vector"])
+
+    # Combine vertical sky height + cloud turbulence -> dark storm zenith -> blazing silver cloud break -> warm amber horizon slit -> dark silhouette!
+    smix = snt.nodes.new("ShaderNodeMix")
+    smix.data_type = "FLOAT"
+    smix.inputs["Factor"].default_value = 0.22
+    snt.links.new(ssep.outputs["Y"], smix.inputs["A"])
+    snt.links.new(scloud.outputs["Fac"], smix.inputs["B"])
+
+    sramp = snt.nodes.new("ShaderNodeValToRGB")
+    scr = sramp.color_ramp
+    scr.elements[0].position = 0.00
+    scr.elements[0].color = (0.008, 0.010, 0.014, 1.0)   # dark distant ground/silhouette
+    e1 = scr.elements.new(0.24)
+    e1.color = (0.014, 0.016, 0.022, 1.0)                 # dark distant horizon ridge
+    e2 = scr.elements.new(0.38)
+    e2.color = (1.00, 0.72, 0.30, 1.0)                    # burning warm amber horizon break!
+    e3 = scr.elements.new(0.62)
+    e3.color = (0.94, 0.97, 1.00, 1.0)                    # crisp gleaming overcast silver cloud break!
+    e4 = scr.elements.new(0.84)
+    e4.color = (0.34, 0.44, 0.58, 1.0)                    # brooding storm-slate cloud belly
+    scr.elements[1].position = 1.00
+    scr.elements[1].color = (0.12, 0.18, 0.28, 1.0)       # dark storm zenith
+    snt.links.new(smix.outputs["Result"], sramp.inputs["Fac"])
+    snt.links.new(sramp.outputs["Color"], sem.inputs["Color"])
+    snt.links.new(sem.outputs["Emission"], sout.inputs["Surface"])
+
     dark_mat = _make_dark_silhouette_mat("DoorFrameMat")
 
-    _add_reflection_plane(col, "DoorPaneUpper", env_parent, (0.0, 0.028, 0.0), (0.030, 0.070), sky_mat)
-    # Bright golden late-afternoon sun-break reflected cleanly through the lower storm-glass pane
-    _add_reflection_plane(col, "DoorPaneLowerSun", env_parent, (0.004, -0.028, 0.0), (0.024, 0.028), sun_slit_mat)
-    _add_reflection_plane(col, "SideLightStrip", env_parent, (0.024, 0.012, 0.0), (0.007, 0.092), sky_mat)
-    # Dark iron architectural transom bar + subtle diagonal exterior roof/horizon line
-    _add_reflection_plane(col, "HorizonBand", env_parent, (0.0, -0.007, -0.002), (0.080, 0.010), dark_mat, rot_z=0.06)
-    _add_reflection_plane(col, "VerticalMullion", env_parent, (0.016, 0.004, -0.002), (0.0045, 0.096), dark_mat, rot_z=0.0)
+    # Realistic 48-deg multi-pane tall arched architectural window framing the stormy horizon outside
+    _add_reflection_plane(col, "StormWorldMainPane", env_parent, (0.0, 0.004, 0.0), (0.118, 0.142), storm_mat)
+    # Bold architectural iron muntin crossbars + angled roofline silhouette -> unmistakable curved world reflection!
+    _add_reflection_plane(col, "MuntinVertCenter", env_parent, (0.004, 0.004, -0.003), (0.0120, 0.160), dark_mat)
+    _add_reflection_plane(col, "MuntinHorizUpper", env_parent, (0.0, 0.034, -0.003), (0.136, 0.0110), dark_mat, rot_z=0.04)
+    _add_reflection_plane(col, "MuntinHorizLower", env_parent, (0.0, -0.018, -0.003), (0.136, 0.0115), dark_mat, rot_z=0.04)
+    # Angled dark gable / distant roofline cutting organically across lower-left of window view
+    _add_reflection_plane(col, "DistantRoofSilhouette", env_parent, (-0.032, -0.034, -0.004), (0.088, 0.044), dark_mat, rot_z=-0.28)
+    # Heavy dark upper arch spandrels framing the window top so it never reads as a boxy studio rectangle!
+    _add_reflection_plane(col, "ArchSpandrelL", env_parent, (-0.050, 0.064, -0.004), (0.054, 0.048), dark_mat, rot_z=0.58)
+    _add_reflection_plane(col, "ArchSpandrelR", env_parent, (0.050, 0.064, -0.004), (0.054, 0.048), dark_mat, rot_z=-0.58)
 
-    # Broad, low-intensity glossy-only doorway-side bounce wall so the bumpy wet conjunctival sclera
-    # catches sparkling organic liquid micro-glints (never a flat matte sphere!), invisible to camera & diffuse!
-    sclera_glint_mat = _make_sky_gradient_mat(
-        "SideWallBounceMat",
-        top_col=(0.45, 0.55, 0.68),
-        mid_col=(0.82, 0.78, 0.70),
-        bot_col=(0.35, 0.30, 0.26),
-        strength=2.2,
+    # Subtle glossy-only dark-room veil behind camera (~0.028 linear after 2.6% Fresnel -> lifelike wet optical depth on pupil!)
+    veil_parent = bpy.data.objects.new("InteriorVeilParent", None)
+    col.objects.link(veil_parent)
+    veil_parent.location = Vector((-0.025, 0.012, 0.22))
+    orient_toward(veil_parent, (0.0, 0.0, 0.0))
+    veil_mat = _make_sky_gradient_mat(
+        "InteriorVeilMat",
+        top_col=(0.06, 0.08, 0.11),
+        mid_col=(0.10, 0.11, 0.14),
+        bot_col=(0.03, 0.035, 0.045),
+        strength=1.10,
     )
-    _add_reflection_plane(col, "SideWallWetGlint", env_parent, (0.075, -0.025, 0.015), (0.095, 0.12), sclera_glint_mat)
+    _add_reflection_plane(col, "FrontalInteriorVeil", veil_parent, (0.0, 0.0, 0.0), (0.30, 0.24), veil_mat)
 
-    # Note: natural tear-pool swell is now sculpted continuously inside TearMeniscus (no detached bubble sphere!)
     return {"collection": col, "name": "concept_a_threshold"}
 
 

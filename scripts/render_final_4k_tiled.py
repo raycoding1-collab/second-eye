@@ -200,34 +200,41 @@ def main():
     p.add_argument("--concept", default="concept_a_threshold")
     p.add_argument("--width", type=int, default=3840)
     p.add_argument("--height", type=int, default=2160)
-    p.add_argument("--strips", type=int, default=4)
+    p.add_argument("--strips", type=int, default=24)
+    p.add_argument("--only-strip", type=int, default=None, help="Render only this single 0-indexed strip and exit")
+    p.add_argument("--stitch-only", action="store_true", help="Skip rendering and stitch/grade existing strips")
     p.add_argument("--overlap", type=int, default=32)
-    p.add_argument("--samples", type=int, default=144)
-    p.add_argument("--thresh", type=float, default=0.015)
-    p.add_argument("--min-samples", type=int, default=24)
-    p.add_argument("--exposure", type=float, default=-0.25)
-    p.add_argument("--fstop", type=float, default=13.0)
-    p.add_argument("--grain", type=float, default=0.009)
+    p.add_argument("--samples", type=int, default=96)
+    p.add_argument("--thresh", type=float, default=0.017)
+    p.add_argument("--min-samples", type=int, default=20)
+    p.add_argument("--exposure", type=float, default=0.0)
+    p.add_argument("--fstop", type=float, default=12.5)
+    p.add_argument("--grain", type=float, default=0.011)
     p.add_argument("--out-dir", default="/home/antigravity/raycoding1-collab/second-eye/renders/final_4k")
     args = p.parse_args(argv)
 
     os.makedirs(args.out_dir, exist_ok=True)
     strip_paths = [os.path.join(args.out_dir, f"strip_{i}_of_{args.strips}.exr") for i in range(args.strips)]
-    for i in range(args.strips):
-        render_strip_exr(
-            strip_idx=i,
-            n_strips=args.strips,
-            width=args.width,
-            height=args.height,
-            overlap_px=args.overlap,
-            concept=args.concept,
-            samples=args.samples,
-            thresh=args.thresh,
-            min_samples=args.min_samples,
-            exposure=args.exposure,
-            fstop=args.fstop,
-            out_exr=strip_paths[i],
-        )
+
+    if not args.stitch_only:
+        indices = [args.only_strip] if args.only_strip is not None else list(range(args.strips))
+        for i in indices:
+            render_strip_exr(
+                strip_idx=i,
+                n_strips=args.strips,
+                width=args.width,
+                height=args.height,
+                overlap_px=args.overlap,
+                concept=args.concept,
+                samples=args.samples,
+                thresh=args.thresh,
+                min_samples=args.min_samples,
+                exposure=args.exposure,
+                fstop=args.fstop,
+                out_exr=strip_paths[i],
+            )
+        if args.only_strip is not None:
+            return
 
     stitch_and_grade_4k(
         strip_paths=strip_paths,

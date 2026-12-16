@@ -1,0 +1,32 @@
+[
+  [
+    "sample_01.png",
+    "CG",
+    "/home/antigravity/raycoding1-collab/second-eye/reviews/blind_round2/_cg_grained/crop4k_limbus_sclera.png"
+  ],
+  [
+    "sample_02.png",
+    "CG",
+    "/home/antigravity/raycoding1-collab/second-eye/reviews/blind_round2/_cg_grained/crop4k_tear_meniscus.png"
+  ],
+  [
+    "sample_03.png",
+    "CG",
+    "/home/antigravity/raycoding1-collab/second-eye/reviews/blind_round2/_cg_grained/crop4k_iris_collarette.png"
+  ],
+  [
+    "sample_04.png",
+    "REAL",
+    "/home/antigravity/raycoding1-collab/second-eye/reviews/blind_round2/_real_controls/real_limbus.png"
+  ],
+  [
+    "sample_05.png",
+    "REAL",
+    "/home/antigravity/raycoding1-collab/second-eye/reviews/blind_round2/_real_controls/real_tear.png"
+  ],
+  [
+    "sample_06.png",
+    "REAL",
+    "/home/antigravity/raycoding1-collab/second-eye/reviews/blind_round2/_real_controls/real_iris.png"
+  ]
+]
