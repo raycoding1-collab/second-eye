@@ -127,7 +127,7 @@ def stitch_and_grade_4k(
     full_linear[:, :, 3] = 1.0
 
     stitched_exr = os.path.join(out_dir, "second_eye_4k_linear_stitched.exr")
-    exr_img = bpy.data.images.new("Stitched4KLinear", width=width, height=height, alpha=False, float_buffer=True)
+    exr_img = bpy.data.images.new("Stitched4KLinear", width=width, height=height, alpha=False, float_buffer=True, is_data=True)
     exr_img.pixels.foreach_set(full_linear.ravel())
     exr_img.filepath_raw = stitched_exr
     exr_img.file_format = "OPEN_EXR"

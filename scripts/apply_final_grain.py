@@ -45,7 +45,7 @@ def apply_4k_fine_grain(in_path: str, out_path: str, strength: float = 0.011, se
     rgb_out = np.clip(rgb + g_mono + g_col, 0.0, 1.0)
     rgba[:, :, :3] = rgb_out
 
-    out_img = bpy.data.images.new("GrainedOut", width=w, height=h, alpha=False)
+    out_img = bpy.data.images.new("GrainedOut", width=w, height=h, alpha=False, is_data=True)
     out_img.pixels.foreach_set(rgba.ravel())
     out_img.filepath_raw = out_path
     out_img.file_format = "PNG"
