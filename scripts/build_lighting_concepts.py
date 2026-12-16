@@ -19,14 +19,57 @@ from render_utils import orient_toward
 
 
 def _setup_negative_fill_world(scene, tint=(0.0025, 0.0038, 0.0065), strength=0.32):
-    """Deep, quiet negative-fill room environment so the iris & warm skin grazing light dominate."""
+    """Deep, quiet negative-fill diffuse room + dim realistic textured interior room for glossy reflections
+    (gives real corneal veiling glare, lifted velvet-charcoal pupil, and wet conjunctival micro-highlights!).
+    """
     world = bpy.data.worlds.new("EyeNegativeFillWorld")
     scene.world = world
     world.use_nodes = True
     nt = world.node_tree
-    bg = nt.nodes["Background"]
-    bg.inputs["Color"].default_value = (*tint, 1.0)
-    bg.inputs["Strength"].default_value = strength
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    bg_diff = nt.nodes.new("ShaderNodeBackground")
+    bg_diff.inputs["Color"].default_value = (*tint, 1.0)
+    bg_diff.inputs["Strength"].default_value = strength
+
+    # Dim textured architectural room gradient seen ONLY by glossy reflections (cornea, wet sclera, tear line!)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+
+    room_noise = nt.nodes.new("ShaderNodeTexNoise")
+    room_noise.inputs["Scale"].default_value = 6.0
+    room_noise.inputs["Detail"].default_value = 4.0
+    nt.links.new(tc.outputs["Generated"], room_noise.inputs["Vector"])
+
+    # Soft cool ceiling/upper-wall tone + subtle dark floor -> realistic wet micro-glints across sclera & cornea!
+    mix_z = nt.nodes.new("ShaderNodeMix")
+    mix_z.data_type = "FLOAT"
+    mix_z.inputs["Factor"].default_value = 0.25
+    nt.links.new(sep.outputs["Z"], mix_z.inputs["A"])
+    nt.links.new(room_noise.outputs["Fac"], mix_z.inputs["B"])
+
+    room_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    rcr = room_ramp.color_ramp
+    rcr.elements[0].position = 0.15
+    rcr.elements[0].color = (0.06, 0.072, 0.090, 1.0)
+    re1 = rcr.elements.new(0.58)
+    re1.color = (0.18, 0.21, 0.25, 1.0)
+    rcr.elements[1].position = 0.88
+    rcr.elements[1].color = (0.46, 0.52, 0.60, 1.0)
+    nt.links.new(mix_z.outputs["Result"], room_ramp.inputs["Fac"])
+
+    bg_gloss = nt.nodes.new("ShaderNodeBackground")
+    bg_gloss.inputs["Strength"].default_value = 1.15
+    nt.links.new(room_ramp.outputs["Color"], bg_gloss.inputs["Color"])
+
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    mix_w = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Glossy Ray"], mix_w.inputs["Fac"])
+    nt.links.new(bg_diff.outputs["Background"], mix_w.inputs[1])
+    nt.links.new(bg_gloss.outputs["Background"], mix_w.inputs[2])
+    nt.links.new(mix_w.outputs["Shader"], out.inputs["Surface"])
     return world
 
 
@@ -266,8 +309,7 @@ def setup_concept_a_threshold(scene, parent_collection=None):
     _add_reflection_plane(col, "HorizonBand", env_parent, (0.0, -0.007, -0.002), (0.080, 0.010), dark_mat, rot_z=0.06)
     _add_reflection_plane(col, "VerticalMullion", env_parent, (0.016, 0.004, -0.002), (0.0045, 0.096), dark_mat, rot_z=0.0)
 
-    _add_micro_tear_bead(col, x=-0.0024, y=-0.00520, r=0.00024)
-
+    # Note: natural tear-pool swell is now sculpted continuously inside TearMeniscus (no detached bubble sphere!)
     return {"collection": col, "name": "concept_a_threshold"}
 
 
