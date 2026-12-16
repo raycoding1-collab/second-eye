@@ -272,16 +272,16 @@ def _create_pupil_chamber_and_backplate(collection):
 
 
 def _create_pupillary_ruff(collection):
-    """Softly rounded, subtly beaded warm dark-umber pupillary pigment frill (no harsh serrated cutout!)."""
+    """Softly rounded dark-umber pupillary pigment frill tucked strictly inside the pupil rim (ZERO z-clipping dashes!)."""
     u_seg = 320
     v_seg = 12
     bm = bmesh.new()
     phis = np.linspace(0.0, 2.0 * math.pi, u_seg, endpoint=False)
     cren = (
-        0.72
-        + 0.14 * np.sin(29.0 * phis + 0.6)
-        + 0.09 * np.sin(53.0 * phis + 2.1)
-        + 0.05 * np.sin(89.0 * phis + 4.3)
+        0.78
+        + 0.12 * np.sin(29.0 * phis + 0.6)
+        + 0.06 * np.sin(53.0 * phis + 2.1)
+        + 0.04 * np.sin(89.0 * phis + 4.3)
     )
     rp_base = pupil_radius_at(phis)
     rings = []
@@ -289,12 +289,13 @@ def _create_pupillary_ruff(collection):
     for iv in range(v_seg + 1):
         u = iv / v_seg
         ang = u * math.pi
-        rad_offset = (-0.00004 + 0.00011 * u) * (0.80 + 0.25 * cren)
+        # Tucked strictly inside the pupil aperture wall (r <= rp_base + 0.025 mm) curving smoothly down into pupil cavity
+        rad_offset = (-0.00007 + 0.000095 * u) * (0.85 + 0.18 * cren)
         z_offset = (
             IRIS_BASE_Z
-            + 0.00004
-            + 0.00003 * math.sin(ang) * (0.75 + 0.30 * cren)
-            - 0.00038 * (1.0 - u) ** 2.1
+            + 0.00001
+            + 0.000022 * math.sin(ang) * (0.80 + 0.20 * cren)
+            - 0.00042 * (1.0 - u) ** 2.0
         )
         ring = []
         for iu in range(u_seg):
@@ -327,8 +328,8 @@ def _create_pupillary_ruff(collection):
     mat = bpy.data.materials.new("IrisPupilRuffMat")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (0.022, 0.010, 0.006, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.72
+    bsdf.inputs["Base Color"].default_value = (0.024, 0.011, 0.006, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.74
     bsdf.inputs["Specular IOR Level"].default_value = 0.03
     bsdf.subsurface_method = "BURLEY"
     bsdf.inputs["Subsurface Weight"].default_value = 0.25
@@ -340,12 +341,12 @@ def _create_pupillary_ruff(collection):
 
 
 def _create_stroma_base(collection, crypts, rng):
-    """Ultra-high-resolution (540x180) displaced spongy serpentine 3D glacier-ice stroma meshwork with deep Fuchs' crypts."""
-    u_seg = 540
-    r_seg = 180
+    """Ultra-high-resolution (720x240 = 172,800 verts) displaced spongy serpentine 3D glacier-ice stroma meshwork."""
+    u_seg = 720
+    r_seg = 240
 
     phis = np.linspace(0.0, 2.0 * math.pi, u_seg, endpoint=False)
-    ts = np.linspace(0.006, 1.0, r_seg + 1)
+    ts = np.linspace(0.008, 1.0, r_seg + 1)
     T, PHI = np.meshgrid(ts, phis, indexing="ij")
 
     X, Y = iris_xy_from_polar(T, PHI)
@@ -353,23 +354,28 @@ def _create_stroma_base(collection, crypts, rng):
 
     z_cone = 0.00024 * (1.0 - T) ** 1.25 - 0.00028 * (T ** 2.0)
 
+    # Smooth natural bevel tucking the very inner pupillary margin gently down into the pupil ruff
+    pupil_tuck = -0.00009 * np.exp(-((T - 0.008) / 0.016) ** 2)
+
     coll_var = 0.72 + 0.45 * _fbm_polar(T, PHI, rng, octaves=3, base_ang_freq=11.0, base_rad_freq=4.0)
     coll_bump = 0.00025 * np.exp(-((T - tc) / 0.056) ** 2) * np.clip(coll_var, 0.25, 1.35)
 
     defl = evaluate_crypt_deflection(T, PHI, crypts)
     serp = serpentine_flow_warp(T, PHI)
-    warp = 0.028 * _fbm_polar(T, PHI, rng, octaves=4, base_ang_freq=10.0, base_rad_freq=5.0)
+    warp = 0.026 * _fbm_polar(T, PHI, rng, octaves=4, base_ang_freq=10.0, base_rad_freq=5.0)
     phi_w = PHI - defl + serp + warp
     bundle_mod = 0.52 + 0.48 * _fbm_polar(T, PHI, rng, octaves=3, base_ang_freq=16.0, base_rad_freq=6.0)
 
+    # Rich multi-frequency serpentine spongy trabeculae carved directly into 172k-vertex 3D stroma!
     radial_ridges = (
-        0.000105 * np.sin(47.0 * phi_w + 2.1 * T) * bundle_mod
-        + 0.000072 * np.sin(89.0 * phi_w - 3.4 * T + 1.2)
-        + 0.000048 * np.sin(149.0 * phi_w + 5.2 * T + 2.5)
-        + 0.000030 * np.sin(233.0 * phi_w - 7.1 * T + 0.7)
+        0.000110 * np.sin(53.0 * phi_w + 2.2 * T) * bundle_mod
+        + 0.000078 * np.sin(97.0 * phi_w - 3.6 * T + 1.2)
+        + 0.000054 * np.sin(163.0 * phi_w + 5.4 * T + 2.5)
+        + 0.000036 * np.sin(257.0 * phi_w - 7.3 * T + 0.7)
+        + 0.000022 * np.sin(389.0 * phi_w + 9.1 * T + 1.9)
     )
-    spongy_web = 0.000042 * _fbm_polar(T, phi_w, rng, octaves=5, base_ang_freq=34.0, base_rad_freq=22.0)
-    radial_env = np.clip(T / 0.06, 0.0, 1.0) * np.clip((0.90 - T) / 0.20, 0.0, 1.0)
+    spongy_web = 0.000046 * _fbm_polar(T, phi_w, rng, octaves=5, base_ang_freq=38.0, base_rad_freq=24.0)
+    radial_env = np.clip((T - 0.010) / 0.055, 0.0, 1.0) * np.clip((0.90 - T) / 0.20, 0.0, 1.0)
     radial_ridges = (radial_ridges + spongy_web) * radial_env
 
     # Ultra-faint, organically broken concentric contraction furrows (NEVER a continuous dark horizontal stripe!)
@@ -379,14 +385,14 @@ def _create_stroma_base(collection, crypts, rng):
         0.0,
         1.0,
     ) ** 1.6
-    furrows = -0.000016 * furrow_env * furrow_break * (
+    furrows = -0.000014 * furrow_env * furrow_break * (
         0.5 + 0.5 * np.sin(2.0 * math.pi * 4.5 * (T - 0.58) + 0.65 * np.sin(9.0 * PHI))
     )
 
     crypt_field = evaluate_crypt_field(T, PHI, crypts)
     crypt_carve = -0.00080 * (crypt_field ** 1.06)
 
-    Z = IRIS_BASE_Z - 0.00020 + z_cone + coll_bump + radial_ridges + furrows + crypt_carve
+    Z = IRIS_BASE_Z - 0.00020 + z_cone + pupil_tuck + coll_bump + radial_ridges + furrows + crypt_carve
 
     bm = bmesh.new()
     rings = []
@@ -416,33 +422,39 @@ def _create_stroma_base(collection, crypts, rng):
     t_flat = T.ravel()
     tc_flat = tc.ravel()
     crypt_flat = crypt_field.ravel()
-    ridge_norm = np.clip((radial_ridges.ravel() / 0.00014) * 0.5 + 0.5, 0.0, 1.0)
-    furrow_flat = np.clip(-furrows.ravel() / 0.000016, 0.0, 1.0)
+    ridge_norm = np.clip((radial_ridges.ravel() / 0.00015) * 0.5 + 0.5, 0.0, 1.0)
+    furrow_flat = np.clip(-furrows.ravel() / 0.000014, 0.0, 1.0)
 
     het = 0.5 + 0.5 * _fbm_polar(T, PHI, rng, octaves=4, base_ang_freq=9.0, base_rad_freq=5.0).ravel()
-    micro_mottle = 0.5 + 0.5 * _fbm_polar(T, phi_w, rng, octaves=3, base_ang_freq=29.0, base_rad_freq=18.0).ravel()
+    micro_mottle = 0.5 + 0.5 * _fbm_polar(T, phi_w, rng, octaves=3, base_ang_freq=31.0, base_rad_freq=19.0).ravel()
 
     near_coll = np.exp(-((t_flat - tc_flat) / 0.14) ** 2) * (0.65 + 0.55 * het)
     pupillary_zone = np.clip(1.0 - t_flat / np.maximum(tc_flat, 0.18), 0.0, 1.0)
     limbal_dark = np.clip((t_flat - 0.55) / 0.28, 0.0, 1.0) ** 1.38
 
-    r_c = 0.015 + 0.125 * (ridge_norm ** 1.35) + 0.24 * near_coll * (0.35 + 0.65 * ridge_norm) + 0.075 * pupillary_zone
-    g_c = 0.085 + 0.310 * (ridge_norm ** 1.15) + 0.43 * near_coll * (0.35 + 0.65 * ridge_norm) + 0.175 * pupillary_zone + 0.03 * micro_mottle
-    b_c = 0.250 + 0.470 * (ridge_norm ** 1.02) + 0.50 * near_coll * (0.35 + 0.65 * ridge_norm) + 0.260 * pupillary_zone
+    r_c = 0.015 + 0.135 * (ridge_norm ** 1.32) + 0.25 * near_coll * (0.35 + 0.65 * ridge_norm) + 0.080 * pupillary_zone
+    g_c = 0.085 + 0.320 * (ridge_norm ** 1.12) + 0.44 * near_coll * (0.35 + 0.65 * ridge_norm) + 0.180 * pupillary_zone + 0.032 * micro_mottle
+    b_c = 0.250 + 0.480 * (ridge_norm ** 1.02) + 0.50 * near_coll * (0.35 + 0.65 * ridge_norm) + 0.265 * pupillary_zone
 
-    frost_fleck = np.clip((micro_mottle - 0.62) / 0.38, 0.0, 1.0) * (ridge_norm ** 1.5) * near_coll
-    r_c += 0.16 * frost_fleck
-    g_c += 0.17 * frost_fleck
-    b_c += 0.14 * frost_fleck
+    frost_fleck = np.clip((micro_mottle - 0.60) / 0.40, 0.0, 1.0) * (ridge_norm ** 1.4) * near_coll
+    r_c += 0.18 * frost_fleck
+    g_c += 0.19 * frost_fleck
+    b_c += 0.15 * frost_fleck
 
     crevasse_att = np.clip(1.0 - 0.94 * (crypt_flat ** 0.78), 0.025, 1.0)
-    furrow_att = 1.0 - 0.08 * furrow_flat
+    furrow_att = 1.0 - 0.07 * furrow_flat
     rim_att = np.clip(1.0 - 0.988 * limbal_dark, 0.006, 1.0)
 
     att = crevasse_att * furrow_att * rim_att
-    r_c = np.clip(r_c * att * (1.0 - 0.45 * crypt_flat), 0.001, 0.88)
-    g_c = np.clip(g_c * att * (1.0 - 0.22 * crypt_flat), 0.002, 0.94)
+    r_c = np.clip(r_c * att * (1.0 - 0.45 * crypt_flat), 0.001, 0.90)
+    g_c = np.clip(g_c * att * (1.0 - 0.22 * crypt_flat), 0.002, 0.95)
     b_c = np.clip(b_c * att, 0.004, 0.98)
+
+    # Soft organic dark-umber pupillary margin transition at t = 0.008..0.028 (zero sharp cutout!)
+    ruff_w = np.exp(-((t_flat - 0.008) / 0.015) ** 2) * (0.70 + 0.30 * micro_mottle)
+    r_c = r_c * (1.0 - ruff_w) + 0.022 * ruff_w
+    g_c = g_c * (1.0 - ruff_w) + 0.011 * ruff_w
+    b_c = b_c * (1.0 - ruff_w) + 0.007 * ruff_w
 
     rgba = np.empty((n_verts, 4), dtype=np.float32)
     rgba[:, 0] = r_c
@@ -466,8 +478,8 @@ def _create_stroma_base(collection, crypts, rng):
     nt.links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
 
     bsdf.subsurface_method = "BURLEY"
-    bsdf.inputs["Subsurface Weight"].default_value = 0.78
-    bsdf.inputs["Subsurface Scale"].default_value = 0.00050
+    bsdf.inputs["Subsurface Weight"].default_value = 0.72
+    bsdf.inputs["Subsurface Scale"].default_value = 0.00042
     bsdf.inputs["Subsurface Radius"].default_value = (0.16, 0.60, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.76
     bsdf.inputs["Specular IOR Level"].default_value = 0.02
@@ -475,12 +487,12 @@ def _create_stroma_base(collection, crypts, rng):
 
     tc_node = nt.nodes.new("ShaderNodeTexCoord")
     noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 1800.0
+    noise.inputs["Scale"].default_value = 2100.0
     noise.inputs["Detail"].default_value = 5.0
     noise.inputs["Roughness"].default_value = 0.70
     nt.links.new(tc_node.outputs["Object"], noise.inputs["Vector"])
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.34
+    bump.inputs["Strength"].default_value = 0.36
     bump.inputs["Distance"].default_value = 0.000028
     nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
@@ -505,7 +517,7 @@ def _build_3d_fibre_curves(
     material,
     is_collarette_crown: bool = False,
 ):
-    """Build serpentine, wavy, spongy, interconnected 3D collagen trabeculae (NEVER straight hair bristles!)."""
+    """Build delicate, luminous, sinuous 3D collagen filaments woven organically INTO the spongy stroma ridges."""
     strand_points = []
     strand_radii = []
 
@@ -516,7 +528,7 @@ def _build_3d_fibre_curves(
         tc = float(collarette_t_at(np.array([base_phi]))[0])
         if is_collarette_crown:
             if rng.random() < 0.38:
-                t0 = rng.uniform(0.015, 0.09)
+                t0 = rng.uniform(0.020, 0.09)
                 t1 = min(0.60, tc + rng.uniform(0.05, 0.24))
             else:
                 t0 = max(0.08, tc + rng.uniform(-0.10, 0.05))
@@ -527,18 +539,18 @@ def _build_3d_fibre_curves(
             if t1 <= t0 + 0.14:
                 t1 = min(0.90, t0 + rng.uniform(0.18, 0.42))
 
-        n_pts = 26
+        n_pts = 24
         ts = np.linspace(t0, t1, n_pts)
         u_norm = np.linspace(0.0, 1.0, n_pts)
 
-        # Strong organic SERPENTINE S-waviness (4-7 cycles along radial span, matching real coiled iris collagen!)
-        wiggle_freq1 = rng.uniform(3.2, 6.2)
-        wiggle_amp1 = rng.uniform(0.016, 0.032)
+        # Delicate organic sinuous S-waviness synchronized with the spongy stroma (never thick grey worms!)
+        wiggle_freq1 = rng.uniform(2.6, 4.8)
+        wiggle_amp1 = rng.uniform(0.008, 0.017)
         wiggle_phase1 = rng.uniform(0.0, 2.0 * math.pi)
-        wiggle_freq2 = rng.uniform(7.0, 11.5)
-        wiggle_amp2 = rng.uniform(0.005, 0.012)
+        wiggle_freq2 = rng.uniform(5.5, 9.0)
+        wiggle_amp2 = rng.uniform(0.003, 0.007)
         wiggle_phase2 = rng.uniform(0.0, 2.0 * math.pi)
-        drift = rng.uniform(-0.030, 0.030)
+        drift = rng.uniform(-0.024, 0.024)
 
         phis_raw = (
             base_phi
@@ -546,7 +558,7 @@ def _build_3d_fibre_curves(
             + wiggle_amp1 * np.sin(wiggle_freq1 * math.pi * u_norm + wiggle_phase1)
             + wiggle_amp2 * np.sin(wiggle_freq2 * math.pi * u_norm + wiggle_phase2)
         )
-        phis_raw = phis_raw + 0.72 * serpentine_flow_warp(ts, phis_raw)
+        phis_raw = phis_raw + 0.85 * serpentine_flow_warp(ts, phis_raw)
 
         is_bridge = rng.random() < bridge_prob
         if is_bridge:
@@ -558,23 +570,23 @@ def _build_3d_fibre_curves(
 
         tc_arr = collarette_t_at(phis)
         z_cone = 0.00024 * (1.0 - ts) ** 1.25 - 0.00028 * (ts ** 2.0)
-        coll_arch = (0.00022 if is_collarette_crown else 0.00015) * np.exp(-((ts - tc_arr) / 0.068) ** 2)
-        z_weave = rng.uniform(0.000018, 0.000048) * np.sin(
-            rng.uniform(2.5, 5.5) * math.pi * u_norm + rng.uniform(0, 6.28)
+        coll_arch = (0.00021 if is_collarette_crown else 0.00014) * np.exp(-((ts - tc_arr) / 0.068) ** 2)
+        z_weave = rng.uniform(0.000012, 0.000036) * np.sin(
+            rng.uniform(2.5, 5.0) * math.pi * u_norm + rng.uniform(0, 6.28)
         )
         tip_tuck = -0.00018 * ((1.0 - np.sin(u_norm * math.pi)) ** 1.8)
         c_val = evaluate_crypt_field(ts, phis, crypts)
-        bridge_dip = (-0.00006 if is_bridge else -0.00024) * c_val
+        bridge_dip = (-0.00005 if is_bridge else -0.00024) * c_val
 
         zs = IRIS_BASE_Z + z_layer_offset + z_cone + coll_arch + z_weave + tip_tuck + bridge_dip
 
         r_mid = rng.uniform(*radius_range)
-        swell = 0.78 + 0.32 * np.sin(rng.uniform(3.5, 7.5) * math.pi * u_norm + rng.uniform(0.0, 6.28))
-        swell += rng.normal(0.0, 0.09, size=n_pts)
-        swell = np.clip(swell, 0.48, 1.42)
+        swell = 0.80 + 0.28 * np.sin(rng.uniform(3.0, 6.5) * math.pi * u_norm + rng.uniform(0.0, 6.28))
+        swell += rng.normal(0.0, 0.08, size=n_pts)
+        swell = np.clip(swell, 0.50, 1.38)
         r_prof = r_mid * swell * (0.18 + 0.82 * (np.sin(u_norm * math.pi) ** 0.55))
         if is_collarette_crown:
-            r_prof *= (0.72 + 0.65 * np.exp(-((ts - tc_arr) / 0.075) ** 2))
+            r_prof *= (0.72 + 0.58 * np.exp(-((ts - tc_arr) / 0.075) ** 2))
 
         strand_points.append(np.stack([xs, ys, zs], axis=-1).astype(np.float32))
         strand_radii.append(r_prof.astype(np.float32))
@@ -582,16 +594,16 @@ def _build_3d_fibre_curves(
         if rng.random() < branch_prob:
             fork_idx = int(rng.integers(5, n_pts - 6))
             t_f0 = ts[fork_idx]
-            t_f1 = min(0.86, t_f0 + rng.uniform(0.12, 0.30))
+            t_f1 = min(0.86, t_f0 + rng.uniform(0.12, 0.28))
             if t_f1 > t_f0 + 0.08:
-                n_f = 14
+                n_f = 13
                 t_f = np.linspace(t_f0, t_f1, n_f)
                 u_f = np.linspace(0.0, 1.0, n_f)
-                fork_dir = rng.choice([-1.0, 1.0]) * rng.uniform(0.022, 0.055)
+                fork_dir = rng.choice([-1.0, 1.0]) * rng.uniform(0.018, 0.044)
                 phi_f = (
                     phis[fork_idx]
                     + fork_dir * (u_f ** 0.85)
-                    + rng.uniform(0.008, 0.018) * np.sin(rng.uniform(2.5, 4.5) * math.pi * u_f)
+                    + rng.uniform(0.005, 0.012) * np.sin(rng.uniform(2.5, 4.5) * math.pi * u_f)
                 )
                 if not is_bridge:
                     phi_f = phi_f + 0.45 * evaluate_crypt_deflection(t_f, phi_f, crypts)
@@ -600,34 +612,34 @@ def _build_3d_fibre_curves(
                 z_f_cone = 0.00024 * (1.0 - t_f) ** 1.25 - 0.00028 * (t_f ** 2.0)
                 z_f = IRIS_BASE_Z + z_layer_offset - 0.00002 + z_f_cone - 0.00014 * (u_f ** 1.8)
                 z_f = z_f * (1.0 - (1.0 - u_f) ** 2) + zs[fork_idx] * ((1.0 - u_f) ** 2)
-                rf = (r_prof[fork_idx] * 0.78) * (1.0 - 0.75 * (u_f ** 1.15))
+                rf = (r_prof[fork_idx] * 0.74) * (1.0 - 0.78 * (u_f ** 1.15))
                 strand_points.append(np.stack([xf, yf, z_f], axis=-1).astype(np.float32))
                 strand_radii.append(rf.astype(np.float32))
 
-    # Interwoven oblique wavy trabecular webbing connecting adjacent ridges across collarette & crypt margins!
+    # Fine oblique luminous collagen threads woven right across crypt rims & collarette crests!
     if is_collarette_crown:
-        n_oblique = 220
+        n_oblique = 180
         for _ in range(n_oblique):
             phi_0 = rng.uniform(0.0, 2.0 * math.pi)
             tc0 = float(collarette_t_at(np.array([phi_0]))[0])
             t_start = float(np.clip(tc0 + rng.uniform(-0.14, 0.08), 0.08, 0.56))
-            t_end = float(np.clip(t_start + rng.uniform(0.06, 0.18), 0.16, 0.72))
+            t_end = float(np.clip(t_start + rng.uniform(0.06, 0.16), 0.16, 0.70))
             side = float(rng.choice([-1.0, 1.0]))
-            d_phi = side * rng.uniform(0.030, 0.085)
-            n_o = 13
+            d_phi = side * rng.uniform(0.025, 0.072)
+            n_o = 12
             u_o = np.linspace(0.0, 1.0, n_o)
-            ts_o = np.linspace(t_start, t_end, n_o) + rng.uniform(-0.012, 0.012) * np.sin(2.0 * math.pi * u_o)
+            ts_o = np.linspace(t_start, t_end, n_o) + rng.uniform(-0.008, 0.008) * np.sin(2.0 * math.pi * u_o)
             phis_o = (
                 phi_0
                 + d_phi * (u_o ** rng.uniform(0.75, 1.25))
-                + rng.uniform(0.008, 0.016) * np.sin(2.5 * math.pi * u_o + rng.uniform(0, 6.28))
+                + rng.uniform(0.004, 0.010) * np.sin(2.5 * math.pi * u_o + rng.uniform(0, 6.28))
             )
             xs_o, ys_o = iris_xy_from_polar(ts_o, phis_o)
             tc_o = collarette_t_at(phis_o)
             z_cone = 0.00024 * (1.0 - ts_o) ** 1.25 - 0.00028 * (ts_o ** 2.0)
-            coll_arch = 0.00020 * np.exp(-((ts_o - tc_o) / 0.070) ** 2)
+            coll_arch = 0.00019 * np.exp(-((ts_o - tc_o) / 0.070) ** 2)
             zs_o = IRIS_BASE_Z + z_layer_offset - 0.00001 + z_cone + coll_arch - 0.00014 * ((1.0 - np.sin(u_o * math.pi)) ** 1.8)
-            r_o = rng.uniform(0.000011, 0.000024) * (0.20 + 0.80 * (np.sin(u_o * math.pi) ** 0.60))
+            r_o = rng.uniform(0.000005, 0.000012) * (0.20 + 0.80 * (np.sin(u_o * math.pi) ** 0.60))
             strand_points.append(np.stack([xs_o, ys_o, zs_o], axis=-1).astype(np.float32))
             strand_radii.append(r_o.astype(np.float32))
 
@@ -648,8 +660,10 @@ def _build_3d_fibre_curves(
     return obj
 
 
-def _create_trabeculae_material(name: str, stops, sss_weight=0.72, roughness=0.72):
-    """Turbid, soft, aqueous-submerged spongy collagen trabeculae shader (ZERO glossy hair sheen or artificial hotspots!)."""
+def _create_trabeculae_material(name: str, stops, translucency=0.38, roughness=0.72):
+    """Energy-conserving luminous wet collagen fibril shader using Principled + Translucent BSDF
+    (ZERO thin-curve BSSRDF blackout -> strands glow pure pale ice & glacial blue in the MNEE caustic!).
+    """
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -698,8 +712,8 @@ def _create_trabeculae_material(name: str, stops, sss_weight=0.72, roughness=0.7
     val_map = nt.nodes.new("ShaderNodeMapRange")
     val_map.inputs["From Min"].default_value = 0.15
     val_map.inputs["From Max"].default_value = 0.85
-    val_map.inputs["To Min"].default_value = 0.60
-    val_map.inputs["To Max"].default_value = 1.15
+    val_map.inputs["To Min"].default_value = 0.68
+    val_map.inputs["To Max"].default_value = 1.25
     val_map.clamp = True
     nt.links.new(mottle_mix.outputs["Result"], val_map.inputs["Value"])
 
@@ -708,34 +722,41 @@ def _create_trabeculae_material(name: str, stops, sss_weight=0.72, roughness=0.7
     nt.links.new(val_map.outputs["Result"], hsv.inputs["Value"])
     nt.links.new(hsv.outputs["Color"], bsdf.inputs["Base Color"])
 
-    bsdf.subsurface_method = "BURLEY"
-    bsdf.inputs["Subsurface Weight"].default_value = sss_weight
-    bsdf.inputs["Subsurface Scale"].default_value = 0.00042
-    bsdf.inputs["Subsurface Radius"].default_value = (0.18, 0.62, 1.0)
+    # CRITICAL: Subsurface Weight = 0.0 on thin 10 um curves so Cycles BSSRDF never escapes into grey blackout!
+    bsdf.inputs["Subsurface Weight"].default_value = 0.0
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Specular IOR Level"].default_value = 0.015
     bsdf.inputs["Sheen Weight"].default_value = 0.0
 
+    # Physical thin-fibril scattering via Translucent BSDF (lets caustic light scatter THROUGH pale collagen threads!)
+    transl = nt.nodes.new("ShaderNodeBsdfTranslucent")
+    nt.links.new(hsv.outputs["Color"], transl.inputs["Color"])
+
+    collagen_mix = nt.nodes.new("ShaderNodeMixShader")
+    collagen_mix.inputs["Fac"].default_value = translucency
+    nt.links.new(bsdf.outputs["BSDF"], collagen_mix.inputs[1])
+    nt.links.new(transl.outputs["BSDF"], collagen_mix.inputs[2])
+
     out = nt.nodes["Material Output"]
     lp = nt.nodes.new("ShaderNodeLightPath")
     transp = nt.nodes.new("ShaderNodeBsdfTransparent")
-    transp.inputs["Color"].default_value = (0.50, 0.80, 0.96, 1.0)
+    transp.inputs["Color"].default_value = (0.55, 0.82, 0.98, 1.0)
 
     sh_mix = nt.nodes.new("ShaderNodeMixShader")
-    sh_mix.inputs["Fac"].default_value = 0.74
-    nt.links.new(bsdf.outputs["BSDF"], sh_mix.inputs[1])
+    sh_mix.inputs["Fac"].default_value = 0.78
+    nt.links.new(collagen_mix.outputs["Shader"], sh_mix.inputs[1])
     nt.links.new(transp.outputs["BSDF"], sh_mix.inputs[2])
 
     final_mix = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(lp.outputs["Is Shadow Ray"], final_mix.inputs["Fac"])
-    nt.links.new(bsdf.outputs["BSDF"], final_mix.inputs[1])
+    nt.links.new(collagen_mix.outputs["Shader"], final_mix.inputs[1])
     nt.links.new(sh_mix.outputs["Shader"], final_mix.inputs[2])
     nt.links.new(final_mix.outputs["Shader"], out.inputs["Surface"])
     return mat
 
 
 def build_iris(scene, parent_collection=None, seed=MASTER_SEED):
-    """Build complete multi-layered serpentine spongy 3D glacier-ice iris assembly (v4)."""
+    """Build complete multi-layered serpentine spongy 3D glacier-ice iris assembly (v5 — luminous translucent fibrils)."""
     rng = np.random.default_rng(seed)
 
     iris_col = bpy.data.collections.new("IrisAssembly")
@@ -750,15 +771,16 @@ def build_iris(scene, parent_collection=None, seed=MASTER_SEED):
     ruff_obj = _create_pupillary_ruff(iris_col)
     stroma_obj = _create_stroma_base(iris_col, crypts, rng)
 
+    # Layer 2: ~960 fine sinuous translucent mid-stroma glacial trabeculae (color-matched to bright glacial blue stroma!)
     mid_mat = _create_trabeculae_material(
         "IrisTrabeculaeMidMat",
         stops=[
-            (0.00, (0.28, 0.62, 0.88, 1.0)),
-            (0.32, (0.10, 0.45, 0.86, 1.0)),
-            (0.62, (0.018, 0.14, 0.42, 1.0)),
-            (0.82, (0.001, 0.008, 0.025, 1.0)),
+            (0.00, (0.34, 0.68, 0.92, 1.0)),
+            (0.32, (0.14, 0.52, 0.92, 1.0)),
+            (0.62, (0.025, 0.18, 0.50, 1.0)),
+            (0.82, (0.002, 0.010, 0.030, 1.0)),
         ],
-        sss_weight=0.76,
+        translucency=0.40,
         roughness=0.74,
     )
     mid_fibres = _build_3d_fibre_curves(
@@ -766,39 +788,40 @@ def build_iris(scene, parent_collection=None, seed=MASTER_SEED):
         iris_col,
         crypts,
         rng,
-        n_strands=1150,
+        n_strands=960,
         z_layer_offset=-0.00010,
-        radius_range=(0.000014, 0.000032),
-        t_start_range=(0.015, 0.24),
-        t_end_range=(0.64, 0.92),
-        branch_prob=0.45,
+        radius_range=(0.000008, 0.000017),
+        t_start_range=(0.022, 0.24),
+        t_end_range=(0.64, 0.90),
+        branch_prob=0.42,
         bridge_prob=0.14,
         material=mid_mat,
         is_collarette_crown=False,
     )
 
+    # Layer 3: ~680 ultra-fine luminous pale glacier-ice anterior collagen threads & crypt bridges
     top_mat = _create_trabeculae_material(
         "IrisFibresTopMat",
         stops=[
-            (0.00, (0.58, 0.81, 0.94, 1.0)),
-            (0.30, (0.68, 0.88, 0.96, 1.0)),
-            (0.56, (0.16, 0.52, 0.90, 1.0)),
-            (0.80, (0.003, 0.014, 0.042, 1.0)),
+            (0.00, (0.64, 0.85, 0.97, 1.0)),
+            (0.30, (0.76, 0.92, 0.99, 1.0)),
+            (0.56, (0.22, 0.60, 0.96, 1.0)),
+            (0.80, (0.004, 0.018, 0.052, 1.0)),
         ],
-        sss_weight=0.82,
-        roughness=0.70,
+        translucency=0.45,
+        roughness=0.68,
     )
     top_fibres = _build_3d_fibre_curves(
         "IrisFibresTop",
         iris_col,
         crypts,
         rng,
-        n_strands=780,
-        z_layer_offset=0.00001,
-        radius_range=(0.000010, 0.000022),
-        t_start_range=(0.015, 0.30),
-        t_end_range=(0.50, 0.82),
-        branch_prob=0.40,
+        n_strands=680,
+        z_layer_offset=-0.00001,
+        radius_range=(0.000005, 0.000012),
+        t_start_range=(0.022, 0.30),
+        t_end_range=(0.50, 0.80),
+        branch_prob=0.38,
         bridge_prob=0.22,
         material=top_mat,
         is_collarette_crown=True,

@@ -309,6 +309,17 @@ def setup_concept_a_threshold(scene, parent_collection=None):
     _add_reflection_plane(col, "HorizonBand", env_parent, (0.0, -0.007, -0.002), (0.080, 0.010), dark_mat, rot_z=0.06)
     _add_reflection_plane(col, "VerticalMullion", env_parent, (0.016, 0.004, -0.002), (0.0045, 0.096), dark_mat, rot_z=0.0)
 
+    # Broad, low-intensity glossy-only doorway-side bounce wall so the bumpy wet conjunctival sclera
+    # catches sparkling organic liquid micro-glints (never a flat matte sphere!), invisible to camera & diffuse!
+    sclera_glint_mat = _make_sky_gradient_mat(
+        "SideWallBounceMat",
+        top_col=(0.45, 0.55, 0.68),
+        mid_col=(0.82, 0.78, 0.70),
+        bot_col=(0.35, 0.30, 0.26),
+        strength=2.2,
+    )
+    _add_reflection_plane(col, "SideWallWetGlint", env_parent, (0.075, -0.025, 0.015), (0.095, 0.12), sclera_glint_mat)
+
     # Note: natural tear-pool swell is now sculpted continuously inside TearMeniscus (no detached bubble sphere!)
     return {"collection": col, "name": "concept_a_threshold"}
 
